@@ -1,0 +1,99 @@
+// Testes do núcleo com os exemplos que o próprio Pietro demonstrou. Nenhum dado de obra real aqui.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  criarObra, posicoes, apropriar, pendentes, avaliarPedidoCV, avaliarCompraCA,
+  realizarPedido, problemasDoRateio, metaDoItem, extrato, totaisDaObra, TIPO,
+} from '../js/domain/obra.js';
+
+const R = (reais) => Math.round(reais * 100);
+
+function itensPintura() {
+  return [
+    { codigo: '14', descricao: 'PINTURA', folha: false, nivel: 1 },
+    { codigo: '14.2', descricao: 'PINTURA (exemplo)', folha: false, nivel: 2 },
+    { codigo: '14.2.2', descricao: 'Item de exemplo', folha: true, nivel: 3, custo: R(1000), venda: R(1552) },
+    { codigo: '14.2.3', descricao: 'Efeito cimento queimado', folha: true, nivel: 3, unidade: 'm²', quantidade: 10, custo: R(350), venda: R(543) },
+  ];
+}
+
+test('meta a −10% e −20% (exemplo 14.2.3: R$ 350)', () => {
+  assert.equal(metaDoItem(R(350), 0.10), R(315));
+  assert.equal(metaDoItem(R(350), 0.20), R(280));
+});
+
+test('NF de R$ 300 rateada: R$ 100 no 14.2.3 e R$ 200 no 14.2.2 → saldo de R$ 180 (meta −20%)', () => {
+  const obra = criarObra({
+    nome: 'Exemplo', metaPct: 0.20, itens: itensPintura(),
+    lancamentos: [{ id: 'nf1', tipo: TIPO.REALIZADO, valor: R(300), aplicacoes: [{ codigo: '14.2.3', valor: R(100) }, { codigo: '14.2.2', valor: R(200) }] }],
+  });
+  const p = posicoes(obra).get('14.2.3');
+  assert.equal(p.meta, R(280));
+  assert.equal(p.realizado, R(100));
+  assert.equal(p.saldo, R(180));
+  assert.equal(posicoes(obra).get('14.2').realizado, R(300), 'grupo soma as folhas');
+});
+
+test('rateio que não fecha com o documento é recusado', () => {
+  assert.throws(() => criarObra({
+    nome: 'X', itens: itensPintura(),
+    lancamentos: [{ id: 'a', tipo: TIPO.REALIZADO, valor: R(300), aplicacoes: [{ codigo: '14.2.3', valor: R(100) }] }],
+  }), /Precisa fechar/);
+});
+
+test('rateio não aceita código de grupo nem código inexistente', () => {
+  const obra = criarObra({ nome: 'X', itens: itensPintura() });
+  assert.match(problemasDoRateio(obra, R(10), [{ codigo: '14.2', valor: R(10) }]).join(), /é um grupo/);
+  assert.match(problemasDoRateio(obra, R(10), [{ codigo: '71', valor: R(10) }]).join(), /não existe/);
+});
+
+test('saldo: meta 5.000, realizado 2.000, comprometido 1.500 → saldo 1.500; pedido vira compra e o saldo não muda', () => {
+  const itens = [{ codigo: '1', descricao: 'G', folha: false }, { codigo: '1.1', descricao: 'Item', folha: true, custo: R(5000), venda: R(7000) }];
+  let obra = criarObra({
+    nome: 'X', metaPct: 0, itens,
+    lancamentos: [
+      { id: 'c1', tipo: TIPO.REALIZADO, valor: R(2000), aplicacoes: [{ codigo: '1.1', valor: R(2000) }] },
+      { id: 'p1', tipo: TIPO.COMPROMETIDO, valor: R(1500), aplicacoes: [{ codigo: '1.1', valor: R(1500) }] },
+    ],
+  });
+  let p = posicoes(obra).get('1.1');
+  assert.deepEqual([p.meta, p.realizado, p.comprometido, p.saldo], [R(5000), R(2000), R(1500), R(1500)]);
+  obra = realizarPedido(obra, 'p1', 'NF 123');
+  p = posicoes(obra).get('1.1');
+  assert.deepEqual([p.realizado, p.comprometido, p.saldo], [R(3500), 0, R(1500)], 'mesma compra não conta duas vezes');
+  assert.throws(() => realizarPedido(obra, 'p1'), /já é realizado/);
+});
+
+test('CV com dois limites: até a meta ok, acima da meta alerta, acima do custo cheio pede autorização', () => {
+  const obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura() });
+  const p = posicoes(obra).get('14.2.3'); // meta 280, custo 350
+  assert.equal(avaliarPedidoCV(p, R(280)).nivel, 'ok');
+  assert.equal(avaliarPedidoCV(p, R(300)).nivel, 'alerta');
+  const r = avaliarPedidoCV(p, R(351));
+  assert.equal(r.nivel, 'autorizacao');
+  assert.deepEqual(r.precisaAutorizacaoDe, ['Anderson', 'Pietro']);
+});
+
+test('CA nunca trava, só sinaliza o desvio', () => {
+  const obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura() });
+  const p = posicoes(obra).get('14.2.3');
+  const r = avaliarCompraCA(p, R(1000));
+  assert.equal(r.trava, false);
+  assert.equal(r.desvio, 'estouro');
+});
+
+test('apropriação de pendente exige rateio fechado e registra quem apropriou', () => {
+  let obra = criarObra({
+    nome: 'X', metaPct: 0.20, itens: itensPintura(),
+    lancamentos: [{ id: 'cv', tipo: TIPO.REALIZADO, valor: R(191.70), aplicacoes: [], codigoOriginal: null }],
+  });
+  assert.equal(pendentes(obra).length, 1);
+  assert.throws(() => apropriar(obra, 'cv', [{ codigo: '14.2.3', valor: R(100) }], 'Ana'), /Precisa fechar/);
+  assert.throws(() => apropriar(obra, 'cv', [{ codigo: '14.2.3', valor: R(191.70) }], ''), /quem/);
+  obra = apropriar(obra, 'cv', [{ codigo: '14.2.3', valor: R(56.50) }, { codigo: '14.2.2', valor: R(135.20) }], 'Ana');
+  assert.equal(pendentes(obra).length, 0);
+  const l = obra.lancamentos[0];
+  assert.equal(l.apropriadoPor, 'Ana');
+  assert.equal(extrato(obra, '14.2.3')[0].rateado, true);
+  assert.equal(totaisDaObra(obra).realizado, R(191.70));
+});

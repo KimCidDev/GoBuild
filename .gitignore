@@ -1,0 +1,8 @@
+# Planilhas e dados de obra NUNCA entram neste repositório (público)
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+fixtures/
+node_modules/
+.DS_Store

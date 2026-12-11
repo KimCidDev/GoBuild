@@ -1,0 +1,338 @@
+// Importador da planilha padrão da Go! Build.
+// Entrada: "pasta" já lida (ver xlsx-adapter.js):
+//   { nomeArquivo, abas: { [nome]: { grid: any[][], formulas: Set<"lin,col"> } } }
+//   grid[lin][col] com índices a partir de 0; células com erro vêm como { erro: '#REF!' }.
+// Saída: proposta de obra + conferência de totais + avisos. Nada é gravado aqui.
+//
+// Tolerância: acha cabeçalhos pelo texto, não por posição fixa; aceita linhas apagadas,
+// códigos pulados (sem 10, sem 6.1) e o bloco de resumo abaixo dos itens.
+
+import { paraCentavos } from '../domain/dinheiro.js';
+import { REGRAS } from '../domain/regras.js';
+import { sugerirAplicacoes } from '../domain/sugestoes.js';
+import { TIPO } from '../domain/obra.js';
+
+const norm = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const ehErro = (v) => v && typeof v === 'object' && 'erro' in v;
+const RE_CODIGO = /^\d+(\.\d+)*$/;
+
+export function acharAba(pasta, ...candidatos) {
+  const nomes = Object.keys(pasta.abas);
+  for (const c of candidatos) {
+    const achou = nomes.find((n) => norm(n) === norm(c)) || nomes.find((n) => norm(n).startsWith(norm(c)));
+    if (achou) return { nome: achou, ...pasta.abas[achou] };
+  }
+  return null;
+}
+
+function celula(aba, l, c) {
+  return aba.grid[l]?.[c] ?? null;
+}
+
+function lerCodigo(v, avisos, linha) {
+  if (v === null || v === undefined || ehErro(v)) return null;
+  if (typeof v === 'number') {
+    if (Number.isInteger(v)) return String(v);
+    avisos.push({ tipo: 'codigo-numerico', linha, texto: `Linha ${linha}: o código ${v} está como número; um zero final pode ter sumido (16.10 vira 16.1). Confira.` });
+    return String(v);
+  }
+  const s = String(v).trim();
+  return RE_CODIGO.test(s) ? s : null;
+}
+
+// ---------- ORÇAMENTO ----------
+
+function acharCabecalhoOrcamento(aba) {
+  for (let l = 0; l < Math.min(aba.grid.length, 40); l++) {
+    const row = aba.grid[l] || [];
+    for (let c = 0; c < row.length; c++) {
+      if (norm(row[c]) === 'item' && norm(row[c + 1]).startsWith('descri')) return { l, cItem: c, cDesc: c + 1 };
+    }
+  }
+  return null;
+}
+
+function mapearColunas(aba, cab) {
+  const row = aba.grid[cab.l] || [];
+  const col = { item: cab.cItem, desc: cab.cDesc };
+  const mo = [], mat = [], tot = [];
+  for (let c = cab.cDesc + 1; c < row.length; c++) {
+    const t = norm(row[c]);
+    if (t.startsWith('unid')) col.unid = c;
+    else if (t.startsWith('quant')) col.quant = c;
+    else if (t.startsWith('quebra')) col.quebra = c;
+    else if (t.startsWith('valor m.o') || t === 'valor mo') mo.push(c);
+    else if (t.startsWith('valor material')) mat.push(c);
+    else if (t === 'total') tot.push(c);
+  }
+  // Ordem na planilha: [unitário, sem BDI, final] para M.O. e material; [sem BDI, final] para total.
+  if (mo.length < 3 || mat.length < 3 || tot.length < 2) return null;
+  [col.unitMO, col.custoMO, col.vendaMO] = mo;
+  [col.unitMat, col.custoMat, col.vendaMat] = mat;
+  [col.custo, col.venda] = tot;
+  return col;
+}
+
+function acharEndereco(aba, ateLinha) {
+  for (let l = 0; l < ateLinha; l++) {
+    for (const v of aba.grid[l] || []) {
+      const t = String(v ?? '');
+      if (norm(t).startsWith('endereco da obra')) return t.split(':').slice(1).join(':').trim();
+    }
+  }
+  return '';
+}
+
+function acharRodape(aba, depoisDe) {
+  for (let l = depoisDe; l < aba.grid.length; l++) {
+    const row = aba.grid[l] || [];
+    const cTotBDI = row.findIndex((v) => norm(v) === 'total bdi');
+    if (cTotBDI < 0) continue;
+    const cTot = row.findIndex((v) => norm(v) === 'total');
+    const prox = aba.grid[l + 1] || [];
+    const venda = prox[cTotBDI];
+    const custo = cTot >= 0 ? prox[cTot] : null;
+    if (typeof venda === 'number') {
+      return { linha: l + 2, venda: paraCentavos(venda), custo: typeof custo === 'number' ? paraCentavos(custo) : null };
+    }
+  }
+  return null;
+}
+
+export function importarOrcamento(aba) {
+  const avisos = [], erros = [];
+  const cab = acharCabecalhoOrcamento(aba);
+  if (!cab) return { erros: ['Não achei o cabeçalho "Item | Descrição" na aba ORÇAMENTO.'], avisos, itens: [] };
+  const col = mapearColunas(aba, cab);
+  if (!col) return { erros: ['Achei o cabeçalho, mas não as colunas de valor (M.O., material e total, unitário / sem BDI / final).'], avisos, itens: [] };
+
+  const brutos = [];
+  let ultimaLinhaItem = cab.l;
+  for (let l = cab.l + 1; l < aba.grid.length; l++) {
+    const linha = l + 1;
+    const codigo = lerCodigo(celula(aba, l, col.item), avisos, linha);
+    if (!codigo) continue;
+    ultimaLinhaItem = l;
+    const pega = (c) => (c === undefined ? null : celula(aba, l, c));
+    const campos = ['unitMO', 'unitMat', 'custoMO', 'custoMat', 'custo', 'vendaMO', 'vendaMat', 'venda'];
+    const v = {};
+    for (const k of campos) {
+      const x = pega(col[k]);
+      if (ehErro(x)) { erros.push(`Linha ${linha} (${codigo}): erro ${x.erro} na coluna de ${k}. Corrija no Excel e salve de novo.`); v[k] = 0; }
+      else v[k] = typeof x === 'number' ? x : 0;
+    }
+    const temFormula = (k) => col[k] !== undefined && aba.formulas.has(`${l},${col[k]}`);
+    brutos.push({
+      codigo, linha,
+      descricao: String(pega(col.desc) ?? '').trim(),
+      unidade: pega(col.unid) == null ? null : String(pega(col.unid)).trim(),
+      quantidade: typeof pega(col.quant) === 'number' ? pega(col.quant) : null,
+      quebra: typeof pega(col.quebra) === 'number' ? pega(col.quebra) : null,
+      unitMO: v.unitMO, unitMat: v.unitMat,
+      custoMO: paraCentavos(v.custoMO), custoMat: paraCentavos(v.custoMat), custo: paraCentavos(v.custo),
+      vendaMO: paraCentavos(v.vendaMO), vendaMat: paraCentavos(v.vendaMat), venda: paraCentavos(v.venda),
+      digitado: ['custoMO', 'custoMat', 'vendaMO', 'vendaMat'].filter((k) => v[k] !== 0 && !temFormula(k)),
+    });
+  }
+
+  // Hierarquia: folha = nenhum outro código começa com "codigo."
+  const codigos = brutos.map((b) => b.codigo);
+  const repetidos = codigos.filter((c, i) => codigos.indexOf(c) !== i);
+  if (repetidos.length) erros.push(`Códigos repetidos no orçamento: ${[...new Set(repetidos)].join(', ')}.`);
+  const itens = brutos.map((b) => {
+    const folha = !codigos.some((c) => c.startsWith(b.codigo + '.'));
+    const nivel = b.codigo.split('.').length;
+    const base = { codigo: b.codigo, descricao: b.descricao, nivel, folha, linha: b.linha, disciplina: b.codigo.split('.')[0] };
+    if (!folha) return { ...base, totalPlanilha: { custo: b.custo, venda: b.venda } };
+    return { ...base, unidade: b.unidade, quantidade: b.quantidade, quebra: b.quebra, unitMO: b.unitMO, unitMat: b.unitMat,
+      custoMO: b.custoMO, custoMat: b.custoMat, custo: b.custo, vendaMO: b.vendaMO, vendaMat: b.vendaMat, venda: b.venda, _digitado: b.digitado };
+  });
+
+  // Avisos de conteúdo (não bloqueiam; vão para a conferência)
+  const fs = itens.filter((i) => i.folha);
+  const razoes = fs.filter((f) => f.custo > 0).map((f) => Math.round((f.venda / f.custo) * 100) / 100);
+  const moda = razoes.sort((a, b) => razoes.filter((x) => x === b).length - razoes.filter((x) => x === a).length)[0];
+  for (const f of fs) {
+    const d = norm(f.descricao);
+    if (f.custo === 0 && f.venda === 0) avisos.push({ tipo: 'item-zerado', codigo: f.codigo, texto: `${f.codigo} ${f.descricao}: item sem valor. Vira meta zero.` });
+    if (f.custo !== f.custoMO + f.custoMat) avisos.push({ tipo: 'soma', codigo: f.codigo, texto: `${f.codigo}: total sem BDI (${f.custo / 100}) ≠ M.O. + material (${(f.custoMO + f.custoMat) / 100}).` });
+    if (d.startsWith('material') && f.custoMO > 0 && f.custoMat === 0) avisos.push({ tipo: 'coluna-trocada', codigo: f.codigo, texto: `${f.codigo} "${f.descricao}": é material, mas o valor está na coluna de M.O. (muda o BDI aplicado).` });
+    if ((d.startsWith('mao de obra') || d.startsWith('mao de')) && f.custoMat > 0 && f.custoMO === 0) avisos.push({ tipo: 'coluna-trocada', codigo: f.codigo, texto: `${f.codigo} "${f.descricao}": é mão de obra, mas o valor está na coluna de material.` });
+    if (f.quebra && f.quebra !== 1 && f.custoMat === 0 && f.custoMO > 0) avisos.push({ tipo: 'quebra-ignorada', codigo: f.codigo, texto: `${f.codigo}: quebra de ${f.quebra} num item só de M.O.; a fórmula da planilha aplica quebra só no material, então ela não entrou no valor.` });
+    if (f.custo > 0 && moda && f.venda / f.custo < 1.01) avisos.push({ tipo: 'sem-bdi', codigo: f.codigo, texto: `${f.codigo} ${f.descricao}: preço de venda igual ao custo (sem BDI). Nos outros itens a venda é ${String(moda).replace('.', ',')}× o custo. Confirme se deve gerar meta de compra.` });
+    if (f._digitado.length) avisos.push({ tipo: 'valor-digitado', codigo: f.codigo, texto: `${f.codigo} ${f.descricao}: valor digitado à mão no lugar da fórmula (${f._digitado.map(rotuloColuna).join(', ')}).` });
+    delete f._digitado;
+  }
+
+  // Conferência de totais
+  const soma = fs.reduce((a, f) => ({ custo: a.custo + f.custo, venda: a.venda + f.venda }), { custo: 0, venda: 0 });
+  const rodape = acharRodape(aba, ultimaLinhaItem + 1);
+  if (!rodape) avisos.push({ tipo: 'sem-rodape', texto: 'Não achei a linha de totais (TOTAL BDI) abaixo dos itens. A conferência fica só por disciplina.' });
+  const disciplinas = itens.filter((i) => i.nivel === 1).map((g) => {
+    const filhos = fs.filter((f) => f.disciplina === g.codigo);
+    const imp = filhos.reduce((a, f) => ({ custo: a.custo + f.custo, venda: a.venda + f.venda }), { custo: 0, venda: 0 });
+    const temTotal = g.folha ? false : (g.totalPlanilha.custo !== 0 || g.totalPlanilha.venda !== 0 || imp.custo === 0);
+    return {
+      codigo: g.codigo, descricao: g.descricao, nItens: filhos.length,
+      planilha: g.folha ? null : g.totalPlanilha, importado: imp,
+      ok: !temTotal || (g.totalPlanilha.custo === imp.custo && g.totalPlanilha.venda === imp.venda),
+    };
+  });
+  const conferencia = {
+    rodape, soma, disciplinas,
+    ok: (!rodape || (rodape.venda === soma.venda && (rodape.custo === null || rodape.custo === soma.custo))) && disciplinas.every((d) => d.ok),
+  };
+  for (const g of itens) if (!g.folha) delete g.totalPlanilha;
+
+  return { itens, conferencia, avisos, erros, endereco: acharEndereco(aba, cab.l) };
+}
+
+function rotuloColuna(k) {
+  return { custoMO: 'M.O. sem BDI', custoMat: 'material sem BDI', vendaMO: 'M.O. final', vendaMat: 'material final' }[k] || k;
+}
+
+// ---------- METAS X REALIZADO: percentual da meta ----------
+
+export function lerPercentualMeta(aba) {
+  if (!aba) return null;
+  for (let l = 0; l < Math.min(aba.grid.length, 8); l++) {
+    const row = aba.grid[l] || [];
+    for (let c = 1; c < row.length; c++) {
+      if (norm(row[c]) === 'totais' && typeof row[c - 1] === 'number' && row[c - 1] >= 0 && row[c - 1] < 1) {
+        return { pct: row[c - 1], onde: `${aba.nome}, linha ${l + 1}` };
+      }
+    }
+  }
+  return null;
+}
+
+// ---------- NOTAS: lançamentos já feitos (realizado legado) ----------
+
+export function importarNotas(aba, itens) {
+  const avisos = [];
+  if (!aba) return { lancamentos: [], avisos: [{ tipo: 'sem-notas', texto: 'A planilha não tem aba NOTAS. A obra começa sem realizado.' }] };
+  let cab = null;
+  for (let l = 0; l < Math.min(aba.grid.length, 30) && !cab; l++) {
+    const row = (aba.grid[l] || []).map(norm);
+    if (row.some((t) => t.startsWith('razao social')) && row.some((t) => t.startsWith('codigo orc'))) {
+      const idx = (f) => row.findIndex(f);
+      cab = {
+        l,
+        fornecedor: idx((t) => t.startsWith('razao social')),
+        nf: idx((t) => t === 'nf' || t.startsWith('nota')),
+        valor: idx((t) => t === 'valor'),
+        codigo: idx((t) => t.startsWith('codigo orc')),
+        aplicado: idx((t) => t.startsWith('valor aplicado')),
+        fd: idx((t) => t === 'fd'),
+        obs: idx((t) => t.startsWith('observ')),
+      };
+    }
+  }
+  if (!cab || cab.valor < 0 || cab.codigo < 0) {
+    return { lancamentos: [], avisos: [{ tipo: 'notas-sem-cabecalho', texto: 'Achei a aba NOTAS, mas não o cabeçalho (RAZÃO SOCIAL / VALOR / CÓDIGO ORÇAMENTO). As notas não foram importadas.' }] };
+  }
+
+  const porCodigo = new Map(itens.map((i) => [i.codigo, i]));
+  const lancamentos = [];
+  for (let l = cab.l + 1; l < aba.grid.length; l++) {
+    const g = (c) => (c >= 0 ? aba.grid[l]?.[c] ?? null : null);
+    const fornecedor = g(cab.fornecedor), valorBruto = g(cab.valor);
+    if (fornecedor == null && valorBruto == null) continue;
+    const linha = l + 1;
+    if (typeof valorBruto !== 'number') {
+      const obs = g(cab.obs) == null ? '' : String(g(cab.obs)).trim();
+      avisos.push({
+        tipo: 'nota-sem-valor',
+        texto: `NOTAS linha ${linha} (${String(fornecedor ?? 'sem fornecedor').trim()}): coluna VALOR vazia, não entrou no realizado.${obs ? ` Observação: "${obs}"` : ''}`,
+      });
+      continue;
+    }
+    const valor = paraCentavos(valorBruto);
+    const aplicadoBruto = g(cab.aplicado);
+    const aplicado = typeof aplicadoBruto === 'number' ? paraCentavos(aplicadoBruto) : valor;
+    const codigoOriginal = g(cab.codigo) == null || ehErro(g(cab.codigo)) ? null : String(g(cab.codigo)).trim();
+    const item = codigoOriginal ? porCodigo.get(codigoOriginal) : null;
+
+    let motivo = null;
+    if (!codigoOriginal) motivo = 'sem-codigo';
+    else if (!item) motivo = 'codigo-inexistente';
+    else if (!item.folha) motivo = 'codigo-de-grupo';
+    else if (aplicado !== valor) motivo = 'valor-aplicado-diferente';
+
+    const nf = g(cab.nf);
+    lancamentos.push({
+      id: `notas-${linha}`,
+      tipo: TIPO.REALIZADO,
+      origem: 'planilha-notas',
+      linhaPlanilha: linha,
+      fornecedor: fornecedor == null ? '' : String(fornecedor).trim(),
+      documento: nf == null ? '' : String(nf).trim(),
+      valor,
+      codigoOriginal,
+      faturamentoDireto: g(cab.fd) == null ? null : String(g(cab.fd)).trim(),
+      observacao: g(cab.obs) == null ? '' : String(g(cab.obs)).trim(),
+      aplicacoes: motivo ? [] : [{ codigo: item.codigo, valor }],
+      motivoPendencia: motivo,
+      sugestoes: motivo && codigoOriginal ? sugerirAplicacoes(codigoOriginal, itens).map((s) => s.item.codigo) : [],
+    });
+  }
+  return { lancamentos, avisos };
+}
+
+export const MOTIVOS = {
+  'sem-codigo': 'Sem código de orçamento',
+  'codigo-de-grupo': 'Código de grupo (precisa do item)',
+  'codigo-inexistente': 'Código que não existe nesta obra',
+  'valor-aplicado-diferente': 'Valor aplicado diferente do valor da nota',
+};
+
+// ---------- tudo junto ----------
+
+export function importarPlanilhaPadrao(pasta) {
+  const abaOrc = acharAba(pasta, 'ORÇAMENTO', 'ORCAMENTO');
+  if (!abaOrc) {
+    return { erros: [`Não achei a aba ORÇAMENTO. Abas no arquivo: ${Object.keys(pasta.abas).join(', ')}.`], avisos: [] };
+  }
+  const orc = importarOrcamento(abaOrc);
+  if (orc.erros.length && !orc.itens.length) return { erros: orc.erros, avisos: orc.avisos };
+
+  const metaLida = lerPercentualMeta(acharAba(pasta, 'METAS X REALIZADO', 'METAS'));
+  const avisos = [...orc.avisos];
+  if (!metaLida) avisos.push({ tipo: 'meta-padrao', texto: `Não achei o percentual da meta na aba METAS X REALIZADO. Usei ${REGRAS.metaPctPadrao * 100}% (dá para mudar antes de confirmar).` });
+
+  const notas = importarNotas(acharAba(pasta, 'NOTAS'), orc.itens);
+  avisos.push(...notas.avisos);
+
+  const pend = notas.lancamentos.filter((l) => l.motivoPendencia);
+  const porMotivo = {};
+  for (const l of pend) {
+    porMotivo[l.motivoPendencia] ??= { n: 0, valor: 0 };
+    porMotivo[l.motivoPendencia].n += 1;
+    porMotivo[l.motivoPendencia].valor += l.valor;
+  }
+  const soma = (arr) => arr.reduce((a, l) => a + l.valor, 0);
+  const semDocumento = notas.lancamentos.filter((l) => !l.documento);
+
+  const nomeSugerido = orc.endereco || String(pasta.nomeArquivo || 'Obra').replace(/\.[^.]+$/, '');
+  return {
+    erros: orc.erros,
+    avisos,
+    proposta: {
+      nome: nomeSugerido,
+      endereco: orc.endereco,
+      metaPct: metaLida ? metaLida.pct : REGRAS.metaPctPadrao,
+      metaPctOrigem: metaLida ? metaLida.onde : 'padrão do sistema',
+      itens: orc.itens,
+      lancamentos: notas.lancamentos,
+      origem: { arquivo: pasta.nomeArquivo || '', importadoEm: new Date().toISOString() },
+    },
+    conferencia: orc.conferencia,
+    notas: {
+      n: notas.lancamentos.length,
+      total: soma(notas.lancamentos),
+      apropriados: { n: notas.lancamentos.length - pend.length, valor: soma(notas.lancamentos) - soma(pend) },
+      pendentes: { n: pend.length, valor: soma(pend), porMotivo },
+      semDocumento: { n: semDocumento.length, valor: soma(semDocumento) },
+    },
+  };
+}

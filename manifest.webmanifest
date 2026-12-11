@@ -1,0 +1,9 @@
+{
+  "name": "Go! Build · Gestão de Obras",
+  "short_name": "Go! Obras",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#1e1f41",
+  "icons": [{ "src": "assets/logo-gobuild.png", "sizes": "163x35", "type": "image/png" }]
+}

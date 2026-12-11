@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Go! Build · Gestão de Obras</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/logo-gobuild.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#1e1f41">
+  <link rel="stylesheet" href="css/app.css">
+  <!-- SheetJS: lê o Excel no próprio navegador. O arquivo não é enviado para lugar nenhum. -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-in">
+      <a href="#/"><img src="assets/logo-gobuild.png" alt="Go! Build"></a>
+      <span class="sist">Gestão de obras · metas × realizado</span>
+      <nav><a href="#/">Obras</a></nav>
+    </div>
+  </header>
+  <main id="app"></main>
+  <div class="rodape">Fase 1 · os dados ficam só neste navegador · <span id="versao"></span></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
