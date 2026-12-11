@@ -65,7 +65,7 @@ input[type=text], input[type=number], input[type=search], select {
 input:focus, select:focus, button:focus-visible { outline: 2px solid rgba(232, 70, 33, .35); outline-offset: 1px; }
 
 /* Upload */
-.solta { border: 2px dashed #c6c9d4; border-radius: 14px; padding: 46px 20px; text-align: center; background: #fff; cursor: pointer; transition: .15s; }
+.solta { display: block; border: 2px dashed #c6c9d4; border-radius: 14px; padding: 46px 20px; text-align: center; background: #fff; cursor: pointer; transition: .15s; }
 .solta:hover, .solta.arrastando { border-color: var(--laranja); background: #fff8f5; }
 .solta strong { display: block; font-size: 17px; color: var(--navy); margin-bottom: 6px; }
 .privado { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; color: var(--mudo); font-size: 12.5px; }

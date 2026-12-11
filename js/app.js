@@ -8,7 +8,7 @@ import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
 import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 
-const VERSAO = 'v0.1 · fase 1';
+const VERSAO = 'v0.1.1 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
