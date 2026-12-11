@@ -12,7 +12,7 @@ import { REGRAS } from '../domain/regras.js';
 import { sugerirAplicacoes } from '../domain/sugestoes.js';
 import { TIPO } from '../domain/obra.js';
 
-const norm = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const ehErro = (v) => v && typeof v === 'object' && 'erro' in v;
 const RE_CODIGO = /^\d+(\.\d+)*$/;
 
