@@ -32,7 +32,7 @@ Fora desta fase: WhatsApp (fase 2), financeiro, contas a pagar e caixa.
 
 ## Privacidade
 
-Nesta fase **não há servidor**. O `.xlsx` é lido no próprio navegador (SheetJS via CDN) e a obra fica gravada só naquele navegador (`localStorage`). Nenhum dado de obra, cliente ou fornecedor fica neste repositório. O `.gitignore` bloqueia planilhas.
+Nesta fase **não há servidor**. O `.xlsx` é lido no próprio navegador (SheetJS 0.20.3, da CDN oficial) e a obra fica gravada só naquele navegador (`localStorage`). Nenhum dado de obra, cliente ou fornecedor fica neste repositório. O `.gitignore` bloqueia planilhas.
 
 ## Documentação técnica
 
@@ -43,8 +43,10 @@ Nesta fase **não há servidor**. O `.xlsx` é lido no próprio navegador (Sheet
 ## Estrutura
 
 ```
-js/domain/     regras de negócio (sem interface): obra, saldo, rateio, sugestões, regras provisórias
+js/domain/     regras de negócio (sem interface): obra, saldo, rateio, sugestões, texto, regras provisórias
 js/import/     leitura do Excel e importador da planilha padrão
+js/ui/html.js  peças de HTML com escape (toda saída de texto passa por esc)
+js/store.js    gravação no navegador (avisa se não conseguir gravar; guarda cópia se os dados corromperem)
 js/app.js      telas
 tests/         testes com os exemplos do Pietro e uma planilha sintética no mesmo layout
 ```

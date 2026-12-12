@@ -5,12 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Go! Build · Gestão de Obras</title>
   <meta name="robots" content="noindex">
+  <!-- Segurança: só roda script deste site e do leitor de Excel; nada é enviado para fora (connect-src 'none'). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <link rel="icon" href="assets/logo-gobuild.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#1e1f41">
   <link rel="stylesheet" href="css/app.css">
-  <!-- SheetJS: lê o Excel no próprio navegador. O arquivo não é enviado para lugar nenhum. -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <!-- SheetJS 0.20.3 (fonte oficial): lê o Excel no próprio navegador; o arquivo não é enviado para lugar nenhum.
+       A 0.18.5 (última no npm/jsDelivr) tem falhas conhecidas ao ler arquivos maliciosos (CVE-2023-30533, CVE-2024-22363). -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer referrerpolicy="no-referrer"></script>
 </head>
 <body>
   <header class="topo">

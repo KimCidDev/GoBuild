@@ -6,11 +6,12 @@
 //  1. O rateio de um lançamento fecha com o valor do documento antes de gravar.
 //  2. Pedido aprovado compromete; documento realiza; pagamento é outro contexto.
 //     A mesma compra nunca conta duas vezes (um lançamento é OU comprometido OU realizado).
-//  3. Pedido CV acima do custo cheio só passa com autorização nomeada (Anderson ou Pietro).
-//     Compra CA nunca trava: entra e o desvio fica sinalizado.
+//  3. Pedido CV acima de meta + tolerância (nunca acima do custo cheio) só passa com autorização
+//     nomeada (REGRAS.autorizadores). Compra CA nunca trava: entra e o desvio fica sinalizado.
 
 import { REGRAS } from './regras.js';
 import { brl } from './dinheiro.js';
+import { semAcento } from './texto.js';
 
 export const TIPO = { COMPROMETIDO: 'comprometido', REALIZADO: 'realizado' };
 
@@ -51,16 +52,20 @@ export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPad
 
 // Itens vendidos sem BDI (venda = custo) são verba interna por padrão. Pietro (12/12): o
 // comercial já fica numa parte diferente da planilha; mostrar separado, com volta por toggle.
+const vendidoSemBDI = (f) => f.folha && f.custo > 0 && f.venda <= Math.round(f.custo * 1.01);
 export function sugerirVerbasInternas(itens) {
-  return itens.filter((f) => f.folha && f.custo > 0 && f.venda <= Math.round(f.custo * 1.01)).map((f) => f.codigo);
+  return itens.filter(vendidoSemBDI).map((f) => f.codigo);
+}
+// Vendidos sem BDI que ainda contam na meta de compras (para sugerir na tela).
+export function candidatosVerbaInterna(obra) {
+  return obra.itens.filter((f) => vendidoSemBDI(f) && !ehVerbaInterna(obra, f.codigo));
 }
 
 // ---------- Natureza do item: material, mão de obra ou misto ----------
 // O modelo novo de planilha separa cada disciplina em grupos "MATERIAL ..." e "MÃO DE OBRA ...".
 // Ordem: descrição do próprio item → grupo acima dele → colunas de valor (M.O. × material).
-const semAcentoN = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 function naturezaPorTexto(t) {
-  const d = semAcentoN(t);
+  const d = semAcento(t).trim();
   if (/^(mao de obra|mo |m\.o\.)/.test(d)) return 'mao-de-obra';
   if (/^(material|materiais|fornecimento de material)/.test(d)) return 'material';
   return null;
@@ -84,7 +89,7 @@ export const ROTULO_CONTRATACAO = { 'nao-contratado': 'Não contratado', 'em-and
 export const ROTULO_URGENCIA = { 'em-dia': 'Em dia', 'no-radar': 'No radar', urgente: 'Urgente', 'sem-data': 'Sem data' };
 
 export function lerStatusContratacao(texto) {
-  const t = String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  const t = semAcento(texto).toUpperCase().trim();
   if (!t) return null;
   if (t.startsWith('NAO')) return STATUS_CONTRATACAO.NAO;
   if (t.startsWith('EM AND')) return STATUS_CONTRATACAO.ANDAMENTO;
@@ -132,7 +137,6 @@ export function definirEscopo(obra, codigo, { entrada, status }, quem) {
   };
 }
 
-// Curva ABC: itens de compra ordenados pelo custo; A até 80% do total, B até 95%, C o resto.
 // Curva ABC, conferida com a aba ABC da planilha da Go! (12/12):
 // - a planilha agrupa por DISCIPLINA e usa o VALOR FINAL DE MATERIAL (coluna N do ORÇAMENTO), porque o objetivo
 //   escrito nela é priorizar a negociação de materiais;
@@ -144,7 +148,7 @@ export const ABC_LIMITES = { A: 0.8, B: 0.95 };
 export const ABC_VALOR = { material: (i) => i.vendaMat || 0, total: (i) => i.custo || 0 }; // total = custo do item (reunião)
 export function curvaABC(obra, { agrupar = 'item', valor = 'total' } = {}) {
   const val = ABC_VALOR[valor] || ABC_VALOR.total;
-  const folhasValidas = obra.itens.filter((i) => i.folha && !(obra.verbasInternas || []).includes(i.codigo));
+  const folhasValidas = folhasDaMeta(obra);
   let linhas;
   if (agrupar === 'disciplina') {
     linhas = obra.itens.filter((d) => d.nivel === 1 && !d.folha).map((d) => ({
@@ -157,9 +161,10 @@ export function curvaABC(obra, { agrupar = 'item', valor = 'total' } = {}) {
   const total = linhas.reduce((a, l) => a + l.valor, 0) || 1;
   let acc = 0;
   return linhas.map((l, n) => {
-    acc += l.valor; // centavos inteiros: comparação exata nas bordas de 80% e 95%
+    acc += l.valor; // centavos inteiros; limites em pontos percentuais inteiros → comparação exata
     // Guarda: o maior item é sempre A (na planilha, um item sozinho acima de 80% cairia em B).
-    const classe = n === 0 || acc * 5 <= total * 4 ? 'A' : acc * 20 <= total * 19 ? 'B' : 'C';
+    const ate = (lim) => acc * 100 <= total * Math.round(lim * 100);
+    const classe = n === 0 || ate(ABC_LIMITES.A) ? 'A' : ate(ABC_LIMITES.B) ? 'B' : 'C';
     return { item: l.item, valor: l.valor, pct: l.valor / total, pctAcum: acc / total, classe };
   });
 }
@@ -247,6 +252,11 @@ export function nomesDosAvisos(obra) {
 
 export function folhas(obra) {
   return obra.itens.filter((i) => i.folha);
+}
+
+// Itens que contam na meta de compras (folhas que não são verba interna).
+export function folhasDaMeta(obra) {
+  return obra.itens.filter((i) => i.folha && !ehVerbaInterna(obra, i.codigo));
 }
 
 export function itemPorCodigo(obra, codigo) {
@@ -371,7 +381,7 @@ export function totaisDaObra(obra) {
   t.porDocumento = { nf: { n: 0, valor: 0 }, provisorio: { n: 0, valor: 0 }, 'sem-documento': { n: 0, valor: 0 } };
   for (const l of obra.lancamentos) {
     if (l.tipo !== TIPO.REALIZADO) continue;
-    const k = l.statusDocumento || classificarDocumento(l.documento);
+    const k = t.porDocumento[l.statusDocumento] ? l.statusDocumento : classificarDocumento(l.documento);
     t.porDocumento[k].n += 1; t.porDocumento[k].valor += l.valor;
   }
   return t;

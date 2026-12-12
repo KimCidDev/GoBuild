@@ -2,10 +2,10 @@
 // Sugerir nunca é apropriar: quem decide é quem comprou (ou quem confere). Nunca em silêncio.
 
 import { ehDescendente } from './obra.js';
+import { semAcento } from './texto.js';
 
 const GENERICAS = new Set(['mat', 'material', 'materiais', 'mao', 'obra', 'para', 'com', 'dos', 'das', 'fornecimento',
   'instalacao', 'instalacoes', 'servico', 'servicos', 'ltda', 'eireli', 'comercio', 'distribuidora', 'conforme', 'projeto', 'diversos', 'comercial', 'central', 'construcao', 'construcoes']);
-const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export function sugerirAplicacoes(digitado, itens, limite = 8) {
   const fs = itens.filter((i) => i.folha);

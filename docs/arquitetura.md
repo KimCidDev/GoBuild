@@ -64,4 +64,11 @@ A IA recebe só os dados da pergunta, nunca o banco inteiro, e cada relatório f
 - Trilha de auditoria: quem lançou, apropriou, autorizou e quando.
 - API de IA com contrato que não usa os dados para treino.
 - Backup do banco; a obra não pode parar se o servidor cair.
-- Fase 1: a biblioteca de leitura de Excel ainda vem de CDN. Copiar para o repositório ou fixar com SRI.
+- Fase 1 (feito na v0.4.2):
+  - leitor de Excel atualizado para SheetJS 0.20.3 (a 0.18.5 tinha falhas conhecidas ao ler arquivos maliciosos);
+  - Content-Security-Policy na página: só roda script do próprio site e da CDN do SheetJS, e a página não consegue enviar dados para fora (`connect-src 'none'`);
+  - todo texto vindo da planilha passa por `esc()` antes de ir para a tela (testado com nomes contendo HTML);
+  - CSV exportado protegido contra injeção de fórmula;
+  - falha de gravação no navegador aparece para a pessoa; dados corrompidos ganham cópia antes de qualquer gravação.
+- Fase 1, pendente: copiar o SheetJS para dentro do repositório (hoje vem da CDN oficial, sem SRI).
+- Fase 1, limite conhecido: os dados ficam sem criptografia no navegador. Não usar em computador compartilhado; "Excluir obra" apaga deste navegador.

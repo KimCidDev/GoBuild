@@ -11,8 +11,8 @@ import { paraCentavos } from '../domain/dinheiro.js';
 import { REGRAS } from '../domain/regras.js';
 import { sugerirAplicacoes } from '../domain/sugestoes.js';
 import { TIPO, naturezaDoItem, lerStatusContratacao } from '../domain/obra.js';
+import { norm } from '../domain/texto.js';
 
-const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const ehErro = (v) => v && typeof v === 'object' && 'erro' in v;
 const RE_CODIGO = /^\d+(\.\d+)*$/;
 
@@ -388,7 +388,7 @@ export function importarPlanilhaPadrao(pasta) {
 
   const notas = importarNotas(acharAba(pasta, 'NOTAS'), orc.itens);
   // Com numeração sugerida, os códigos da aba STATUS (que apontam para os códigos antigos) não valem.
-  const esc = orc.renumeracao ? { escopo: {}, n: 0 } : importarEscopo(acharAba(pasta, 'STATUS CONTRATAÇÃO', 'STATUS CONTRATACAO', 'ESCOPO'), orc.itens);
+  const escopo = orc.renumeracao ? { escopo: {}, n: 0 } : importarEscopo(acharAba(pasta, 'STATUS CONTRATAÇÃO', 'STATUS CONTRATACAO', 'ESCOPO'), orc.itens);
   avisos.push(...notas.avisos);
 
   const pend = notas.lancamentos.filter((l) => l.motivoPendencia);
@@ -412,12 +412,12 @@ export function importarPlanilhaPadrao(pasta) {
       metaPctOrigem: metaLida ? metaLida.onde : 'padrão do sistema',
       itens: orc.itens,
       lancamentos: notas.lancamentos,
-      escopo: esc.escopo,
+      escopo: escopo.escopo,
       origem: { arquivo: pasta.nomeArquivo || '', importadoEm: new Date().toISOString() },
     },
     conferencia: orc.conferencia,
     renumeracao: orc.renumeracao,
-    escopo: { n: esc.n },
+    escopo: { n: escopo.n },
     notas: {
       n: notas.lancamentos.length,
       total: soma(notas.lancamentos),

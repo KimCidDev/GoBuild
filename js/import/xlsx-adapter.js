@@ -1,4 +1,4 @@
-// Lê o .xlsx no navegador com SheetJS (carregado por CDN em index.html como window.XLSX).
+// Lê o .xlsx no navegador com SheetJS 0.20.3 (carregado da CDN oficial em index.html como window.XLSX).
 // O arquivo nunca sai do computador de quem está usando.
 
 export function lerPasta(arrayBuffer, nomeArquivo) {
