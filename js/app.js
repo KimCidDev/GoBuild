@@ -3,13 +3,14 @@ import { importarPlanilhaPadrao, MOTIVOS } from './import/planilha-padrao.js';
 import {
   criarObra, posicoes, totaisDaObra, pendentes, extrato, apropriar, problemasDoRateio,
   avaliarPedidoCV, avaliarCompraCA, itemPorCodigo, folhas, metaDoItem, ehDescendente,
+  ROTULO_DOC, definirStatusDocumento, alternarVerbaInterna, ehVerbaInterna, definirDestinatarios, nomesDosAvisos,
 } from './domain/obra.js';
 import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
 import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 import { REGRAS } from './domain/regras.js';
 
-const VERSAO = 'v0.1.3 · fase 1';
+const VERSAO = 'v0.2 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -20,11 +21,13 @@ const estado = {
   filtro: 'todos',
   busca: '',
   buscaLanc: '',
+  filtroDoc: 'todos',
 };
 
 // ---------- utilidades ----------
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lista = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
 const pct = (x) => `${(x * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const dataBR = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
@@ -236,14 +239,17 @@ function viewObra(id, aba) {
     <div style="display:flex;gap:12px;align-items:flex-start">
       <div><h1>${esc(obra.nome)}</h1>
         <div class="mudo">${esc(obra.endereco || '')} · meta = custo −${pct(obra.metaPct)} (desta obra) · ${esc(obra.origem?.arquivo || '')}, importada ${dataBR(obra.criadaEm)}</div></div>
-      <div style="margin-left:auto"><button class="btn btn-txt btn-perigo" id="excluir">Excluir obra</button></div>
+      <div style="margin-left:auto;display:flex;gap:6px;align-items:center"><button class="btn" id="btnAvisos" title="Quem recebe os avisos quando um item passa da meta">🔔 Avisos: ${esc(nomesDosAvisos(obra).join(', '))}</button><button class="btn btn-txt btn-perigo" id="excluir">Excluir obra</button></div>
     </div>
     <div class="kpis">
-      <div class="kpi"><div class="r">Meta</div><div class="v">${brl(t.meta)}</div><div class="d">custo cheio ${brl(t.custo)}</div></div>
+      <div class="kpi"><div class="r">Meta de compras</div><div class="v">${brl(t.meta)}</div><div class="d">custo cheio ${brl(t.custo)}${t.internas.n ? ` · verbas internas à parte` : ''}</div></div>
       <div class="kpi"><div class="r">Comprometido</div><div class="v">${brl(t.comprometido)}</div><div class="d">pedidos CV aprovados (fase 2)</div></div>
       <div class="kpi"><div class="r">Realizado</div><div class="v">${brl(t.realizado)}</div><div class="d">${obra.lancamentos.length - nPend} lançamentos com item</div></div>
       <div class="kpi"><div class="r">Saldo</div><div class="v ${t.saldo < 0 ? 'neg' : ''}">${brl(t.saldo)}</div><div class="d">meta − realizado − comprometido</div></div>
       <div class="kpi ${nPend ? 'alerta' : ''}" id="kpiPend"><div class="r">Para apropriar</div><div class="v">${brl(t.pendente)}</div><div class="d">${nPend} notas sem item do orçamento</div></div>
+    </div>
+    <div class="docs"><span class="r">Documento das notas</span>
+      ${['nf', 'provisorio', 'sem-documento'].map((k) => `<button data-doc="${k}"><span class="dot ${k}"></span>${ROTULO_DOC[k]}: <strong>${t.porDocumento[k].n}</strong> · ${brl(t.porDocumento[k].valor)}</button>`).join('')}
     </div>
     <nav class="abas">
       <a href="${base}/metas" class="${aba === 'metas' ? 'ativa' : ''}">Metas × realizado</a>
@@ -253,6 +259,8 @@ function viewObra(id, aba) {
     <section id="aba"></section>`;
 
   document.getElementById('kpiPend').onclick = () => nPend && ir(`${base}/apropriar`);
+  document.getElementById('btnAvisos').onclick = () => gavetaAvisos(obra.id);
+  app.querySelectorAll('[data-doc]').forEach((b) => b.addEventListener('click', () => { estado.filtroDoc = b.dataset.doc; estado.buscaLanc = ''; ir(`${base}/lancamentos`); }));
   document.getElementById('excluir').onclick = () => {
     if (confirm(`Excluir "${obra.nome}" deste navegador? As apropriações feitas aqui se perdem. O Excel não é afetado.`)) {
       store.excluir(obra.id); ir('#/');
@@ -275,7 +283,7 @@ function abaMetas(alvo, obra, ps) {
   };
   const filtrando = estado.filtro !== 'todos' || !!busca;
   const disciplinas = obra.itens.filter((i) => i.nivel === 1);
-  const fs = folhas(obra);
+  const fs = folhas(obra).filter((f) => !ehVerbaInterna(obra, f.codigo));
   const contagem = { desvio: fs.filter((f) => ['acima-meta', 'estouro'].includes(ps.get(f.codigo).status)).length, estouro: fs.filter((f) => ps.get(f.codigo).status === 'estouro').length };
 
   const linhaValores = (p) => `<td class="num">${numero(p.meta)}</td><td class="num">${p.comprometido ? numero(p.comprometido) : '<span class="mudo">—</span>'}</td>
@@ -284,7 +292,7 @@ function abaMetas(alvo, obra, ps) {
   let corpo = '';
   for (const d of disciplinas) {
     const membros = obra.itens.filter((i) => i.codigo === d.codigo || ehDescendente(i.codigo, d.codigo));
-    const folhasD = membros.filter((i) => i.folha && passaFiltro(i));
+    const folhasD = membros.filter((i) => i.folha && !ehVerbaInterna(obra, i.codigo) && passaFiltro(i));
     if (filtrando && !folhasD.length) continue;
     const aberta = filtrando || estado.abertas.has(d.codigo);
     const p = ps.get(d.codigo);
@@ -296,7 +304,7 @@ function abaMetas(alvo, obra, ps) {
     if (!aberta) continue;
     for (const i of membros) {
       if (i.codigo === d.codigo) continue;
-      if (i.folha && !passaFiltro(i)) continue;
+      if (i.folha && (ehVerbaInterna(obra, i.codigo) || !passaFiltro(i))) continue;
       if (!i.folha && filtrando && !folhasD.some((f) => ehDescendente(f.codigo, i.codigo))) continue;
       const pi = ps.get(i.codigo);
       const recuo = `style="padding-left:${(i.nivel - 1) * 18 + 10}px"`;
@@ -320,7 +328,8 @@ function abaMetas(alvo, obra, ps) {
     <div class="tabela-wrap"><table>
       <thead><tr><th>Cód.</th><th>Descrição</th><th class="num">Meta (R$)</th><th class="num">Comprometido</th><th class="num">Realizado</th><th class="num">Saldo</th><th>Consumo</th><th>Situação</th></tr></thead>
       <tbody>${corpo || '<tr><td colspan="8" class="vazio">Nenhum item com esse filtro.</td></tr>'}</tbody>
-    </table></div>`;
+    </table></div>
+    ${blocoVerbasInternas(obra, ps)}`;
 
   const rerender = () => abaMetas(alvo, obra, ps);
   const b = document.getElementById('busca');
@@ -334,6 +343,33 @@ function abaMetas(alvo, obra, ps) {
     rerender();
   }));
   alvo.querySelectorAll('tr.folha[data-item]').forEach((tr) => tr.addEventListener('click', () => gavetaItem(obra.id, tr.dataset.item)));
+  alvo.querySelectorAll('[data-interna]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    store.salvar(alternarVerbaInterna(store.obter(obra.id), b.dataset.interna));
+    render();
+  }));
+}
+
+// Itens vendidos sem BDI (venda = custo) são candidatos a verba interna; quem decide é o Pietro.
+function candidatosVerbaInterna(obra) {
+  return folhas(obra).filter((f) => f.custo > 0 && f.venda <= Math.round(f.custo * 1.01) && !ehVerbaInterna(obra, f.codigo));
+}
+
+function blocoVerbasInternas(obra, ps) {
+  const internas = folhas(obra).filter((f) => ehVerbaInterna(obra, f.codigo));
+  const cand = candidatosVerbaInterna(obra);
+  if (!internas.length && !cand.length) return '';
+  return `<div class="internas">
+    ${internas.length ? `<h3>Verbas internas <span class="mudo peq">fora da meta de compras · orçadas sem redução de meta</span></h3>
+    <div class="tabela-wrap"><table>
+      <thead><tr><th>Cód.</th><th>Descrição</th><th class="num">Orçado (R$)</th><th class="num">Usado (R$)</th><th class="num">Saldo</th><th></th></tr></thead>
+      <tbody>${internas.map((f) => { const p = ps.get(f.codigo); return `<tr class="folha" data-item="${esc(f.codigo)}"><td class="cod">${esc(f.codigo)}</td><td class="desc">${esc(f.descricao)}</td>
+        <td class="num">${numero(p.custo)}</td><td class="num">${numero(p.consumido)}</td><td class="num ${p.custo - p.consumido < 0 ? 'neg' : ''}">${numero(p.custo - p.consumido)}</td>
+        <td><button class="btn-txt peq" data-interna="${esc(f.codigo)}">voltar para a meta de compras</button></td></tr>`; }).join('')}</tbody>
+    </table></div>` : ''}
+    ${cand.map((f) => `<div class="sugere"><span><strong>${esc(f.codigo)} ${esc(f.descricao)}</strong> (${brl(f.custo)}) é vendido sem BDI. Hoje gera ${brl(ps.get(f.codigo).meta)} de meta de compras.</span>
+      <button class="btn" data-interna="${esc(f.codigo)}">Tratar como verba interna</button></div>`).join('')}
+  </div>`;
 }
 
 function abaApropriar(alvo, obra) {
@@ -358,14 +394,16 @@ function abaApropriar(alvo, obra) {
 
 function abaLancamentos(alvo, obra) {
   const busca = semAcento(estado.buscaLanc);
-  const ls = obra.lancamentos.filter((l) => !busca || semAcento(`${l.fornecedor} ${l.documento} ${l.codigoOriginal} ${l.aplicacoes.map((a) => a.codigo).join(' ')} ${l.observacao}`).includes(busca));
+  const ls = obra.lancamentos.filter((l) => estado.filtroDoc === 'todos' || l.statusDocumento === estado.filtroDoc).filter((l) => !busca || semAcento(`${l.fornecedor} ${l.documento} ${l.codigoOriginal} ${l.aplicacoes.map((a) => a.codigo).join(' ')} ${l.observacao}`).includes(busca));
   alvo.innerHTML = `
     <div class="barra-ferr"><input type="search" id="buscaL" placeholder="Fornecedor, documento ou código" value="${esc(estado.buscaLanc)}" style="width:300px">
+      <div class="seg" id="filtroDoc">${[['todos', 'Todos'], ['nf', 'NF recebida'], ['provisorio', 'Provisório'], ['sem-documento', 'Sem documento']].map(([k, r]) => `<button data-fd="${k}" class="${estado.filtroDoc === k ? 'on' : ''}">${r}</button>`).join('')}</div>
       <span class="mudo peq">${ls.length} de ${obra.lancamentos.length} · todos vindos da aba NOTAS (linha indicada)</span></div>
     <div class="tabela-wrap"><table>
-      <thead><tr><th class="num">Linha</th><th>Fornecedor</th><th>Documento</th><th class="num">Valor (R$)</th><th>Aplicação</th><th>Apropriado por</th></tr></thead>
+      <thead><tr><th class="num">Linha</th><th>Fornecedor</th><th>Documento</th><th>Situação</th><th class="num">Valor (R$)</th><th>Aplicação</th><th>Apropriado por</th></tr></thead>
       <tbody>${ls.map((l) => `<tr class="folha" data-lanc="${esc(l.id)}">
         <td class="num mudo">${l.linhaPlanilha ?? ''}</td><td>${esc(l.fornecedor)}</td><td>${esc(l.documento) || '<span class="mudo">—</span>'}</td>
+        <td>${pill(l.statusDocumento, ROTULO_DOC[l.statusDocumento])}</td>
         <td class="num">${numero(l.valor)}</td>
         <td>${l.aplicacoes.length ? l.aplicacoes.map((a) => `${esc(a.codigo)}${l.aplicacoes.length > 1 ? ` <span class="mudo">(${numero(a.valor)})</span>` : ''}`).join(', ') : pill('acima-meta', 'para apropriar')}</td>
         <td class="mudo">${l.apropriadoPor ? `${esc(l.apropriadoPor)} · ${dataBR(l.apropriadoEm)}` : (l.aplicacoes.length ? 'planilha' : '')}</td></tr>`).join('')}</tbody>
@@ -373,6 +411,7 @@ function abaLancamentos(alvo, obra) {
   const b = document.getElementById('buscaL');
   b.addEventListener('input', () => { estado.buscaLanc = b.value; abaLancamentos(alvo, obra); const nb = document.getElementById('buscaL'); nb.focus(); nb.setSelectionRange(nb.value.length, nb.value.length); });
   alvo.querySelectorAll('tr[data-lanc]').forEach((tr) => tr.addEventListener('click', () => gavetaApropriar(obra.id, tr.dataset.lanc)));
+  alvo.querySelectorAll('[data-fd]').forEach((b) => b.addEventListener('click', () => { estado.filtroDoc = b.dataset.fd; abaLancamentos(alvo, obra); }));
 }
 
 // ---------- gavetas ----------
@@ -417,6 +456,10 @@ function gavetaItem(obraId, codigo) {
         <dt>Sobra até o custo cheio</dt><dd class="${p.saldoCusto < 0 ? 'neg' : ''}">${brl(p.saldoCusto)}</dd>
         <dt>Linha no Excel</dt><dd>ORÇAMENTO, linha ${item.linha}</dd>
       </dl>
+      <div class="linha-doc">${p.interna
+        ? '<span><strong>Verba interna:</strong> fora da meta de compras, orçada sem redução.</span>'
+        : '<span>Conta na meta de compras.</span>'}
+        <button class="btn-txt" id="togInterna">${p.interna ? 'voltar para a meta de compras' : 'tratar como verba interna'}</button></div>
       <div class="simula">
         <h3>Simular um pedido neste item <span class="provisorio">trava na meta + ${pct(REGRAS.toleranciaTrava)} · tolerância provisória</span></h3>
         <div style="display:flex;gap:8px;align-items:center"><span>R$</span><input type="text" id="simValor" placeholder="0,00" inputmode="decimal" style="width:140px"><span class="mudo peq">não grava nada</span></div>
@@ -425,7 +468,7 @@ function gavetaItem(obraId, codigo) {
       <h3>Extrato (${ext.length})</h3>
       ${ext.length ? `<div class="tabela-wrap"><table><thead><tr><th>Fornecedor</th><th>Doc.</th><th class="num">Valor (R$)</th><th></th></tr></thead><tbody>
         ${ext.map((e) => `<tr><td>${esc(e.lancamento.fornecedor)}<div class="mudo peq">${e.lancamento.linhaPlanilha ? `NOTAS linha ${e.lancamento.linhaPlanilha}` : ''}${e.rateado ? ' · rateado' : ''}${e.lancamento.apropriadoPor ? ` · apropriado por ${esc(e.lancamento.apropriadoPor)}` : ''}</div></td>
-          <td>${esc(e.lancamento.documento) || '<span class="mudo">—</span>'}</td><td class="num">${numero(e.valor)}</td>
+          <td>${esc(e.lancamento.documento) || '<span class="mudo">—</span>'}<div>${pill(e.lancamento.statusDocumento, ROTULO_DOC[e.lancamento.statusDocumento])}</div></td><td class="num">${numero(e.valor)}</td>
           <td><button class="btn-txt peq" data-corrigir="${esc(e.lancamento.id)}">corrigir</button></td></tr>`).join('')}
       </tbody></table></div>` : '<p class="mudo">Nenhum lançamento neste item ainda.</p>'}
     </div>`);
@@ -435,19 +478,59 @@ function gavetaItem(obraId, codigo) {
     const v = lerValorDigitado(sv.value);
     const res = g.querySelector('#simRes');
     if (!Number.isFinite(v) || v <= 0) { res.innerHTML = ''; return; }
-    const cv = avaliarPedidoCV(p, v);
-    const ca = avaliarCompraCA(p, v);
+    const cv = avaliarPedidoCV(p, v, REGRAS.toleranciaTrava, nomesDosAvisos(obra));
+    const ca = avaliarCompraCA(p, v, nomesDosAvisos(obra));
     const txtCV = {
       ok: 'Cabe na meta. Segue para a fila normal de aprovação.',
-      alerta: `Passa da meta, mas fica dentro da tolerância (trava em ${brl(cv.limiteTrava)}). Segue, e ${cv.avisar.join(' e ')} são avisados.`,
+      alerta: `Passa da meta, mas fica dentro da tolerância (trava em ${brl(cv.limiteTrava)}). Segue, e ${lista(cv.avisar)} ${cv.avisar.length > 1 ? 'são avisados' : 'é avisado'}.`,
       autorizacao: `Passa de ${brl(cv.limiteTrava)} (meta + tolerância de ${pct(REGRAS.toleranciaTrava)}). Trava: só libera com autorização de ${cv.precisaAutorizacaoDe.join(' ou ')}.`,
     }[cv.nivel];
     res.innerHTML = `
       <div style="margin-bottom:6px"><strong>Pedido via Suprimentos (CV):</strong> ${pill(cv.nivel, { ok: 'Ok', alerta: 'Alerta', autorizacao: 'Precisa de autorização' }[cv.nivel])}</div>
       <div class="peq">${txtCV} Saldo: <span class="nw">${brl(cv.saldoAntes)}</span> → <strong class="nw ${cv.saldoDepois < 0 ? 'neg' : ''}">${brl(cv.saldoDepois)}</strong></div>
-      <div class="peq mudo" style="margin-top:6px"><strong>Se for compra já feita (CA):</strong> entra sem travar${ca.avisar.length ? `, marcada como "${ROTULO_STATUS[ca.desvio].toLowerCase()}", e ${ca.avisar.join(' e ')} são avisados.` : '.'}</div>`;
+      <div class="peq mudo" style="margin-top:6px"><strong>Se for compra já feita (CA):</strong> entra sem travar${ca.avisar.length ? `, marcada como "${ROTULO_STATUS[ca.desvio].toLowerCase()}", e ${lista(ca.avisar)} ${ca.avisar.length > 1 ? 'são avisados' : 'é avisado'}.` : '.'}</div>`;
   });
   g.querySelectorAll('[data-corrigir]').forEach((b) => b.addEventListener('click', () => gavetaApropriar(obraId, b.dataset.corrigir)));
+  g.querySelector('#togInterna').onclick = () => {
+    store.salvar(alternarVerbaInterna(store.obter(obraId), codigo));
+    render();
+    gavetaItem(obraId, codigo);
+  };
+}
+
+function gavetaAvisos(obraId) {
+  const obra = store.obter(obraId);
+  let lista = obra.avisos.destinatarios.map((d) => ({ ...d }));
+  const g = abrirGaveta(`
+    <header><div><div class="mudo peq">${esc(obra.nome)}</div><h2>Quem recebe os avisos</h2>
+      <div class="mudo peq">Quando um item passa da meta (pedido CV ou compra CA já feita).</div></div><button class="fechar" aria-label="Fechar">×</button></header>
+    <div class="corpo">
+      <p class="mudo peq">Começa com Pietro e Anderson, como ele pediu. Inclua mais pessoas pelo e-mail da empresa. <strong>Nesta fase os avisos ainda não são enviados</strong>: o envio por e-mail e WhatsApp entra com o servidor, na fase 2. A lista já fica pronta.</p>
+      <div id="dests"></div>
+      <button class="btn-txt" id="maisDest">+ incluir pessoa</button>
+      <div id="erroDest"></div>
+    </div>
+    <div class="pe linha-acoes"><button class="btn" id="cancDest">Cancelar</button><button class="btn btn-pri" id="salvaDest">Salvar</button></div>`);
+  const el = g.querySelector('#dests');
+  const desenhar = () => {
+    el.innerHTML = lista.map((d, i) => `<div class="dest-lin">
+      <input type="text" data-i="${i}" data-k="nome" value="${esc(d.nome)}" placeholder="Nome">
+      <input type="text" data-i="${i}" data-k="email" value="${esc(d.email)}" placeholder="email@empresa.com.br" inputmode="email">
+      <button class="x" data-rm="${i}" title="Remover">×</button></div>`).join('');
+    el.querySelectorAll('input').forEach((inp) => inp.addEventListener('input', () => { lista[Number(inp.dataset.i)][inp.dataset.k] = inp.value; }));
+    el.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => { lista.splice(Number(b.dataset.rm), 1); desenhar(); }));
+  };
+  desenhar();
+  g.querySelector('#maisDest').onclick = () => { lista.push({ nome: '', email: '' }); desenhar(); el.querySelector(`[data-i="${lista.length - 1}"]`)?.focus(); };
+  g.querySelector('#cancDest').onclick = fecharGaveta;
+  g.querySelector('#salvaDest').onclick = () => {
+    try {
+      store.salvar(definirDestinatarios(store.obter(obraId), lista));
+      render();
+    } catch (e) {
+      g.querySelector('#erroDest').innerHTML = `<div class="erros">${esc(e.message)}</div>`;
+    }
+  };
 }
 
 function gavetaApropriar(obraId, lancId) {
@@ -474,8 +557,12 @@ function gavetaApropriar(obraId, lancId) {
         <dt>Origem</dt><dd>aba NOTAS, linha ${l.linhaPlanilha ?? '—'}</dd>
         <dt>Código na planilha</dt><dd>${l.codigoOriginal ? esc(l.codigoOriginal) : '<span class="mudo">vazio</span>'}${l.motivoPendencia ? ` <span class="mudo">· ${esc(MOTIVOS[l.motivoPendencia] || '')}</span>` : ''}</dd>
         ${l.observacao ? `<dt>Observação</dt><dd>${esc(l.observacao)}</dd>` : ''}
+        ${l.documentoAlteradoPor ? `<dt>Documento conferido por</dt><dd>${esc(l.documentoAlteradoPor)} · ${dataBR(l.documentoAlteradoEm)}</dd>` : ''}
         ${l.apropriadoPor ? `<dt>Apropriado por</dt><dd>${esc(l.apropriadoPor)} · ${dataBR(l.apropriadoEm)}</dd>` : ''}
       </dl>
+      <div class="linha-doc"><strong>Documento:</strong>
+        <select id="selDoc">${Object.entries(ROTULO_DOC).map(([k, r]) => `<option value="${k}" ${l.statusDocumento === k ? 'selected' : ''}>${r}</option>`).join('')}</select>
+        <button class="btn" id="salvaDoc">Salvar situação</button><span class="mudo peq" id="msgDoc"></span></div>
       ${historico.length ? `<h3>Este fornecedor já foi lançado em</h3><div class="chips">${historico.map((h) => `<button class="chip" data-sug="${esc(h.codigo)}">${esc(rotulo(itemPorCodigo(obra, h.codigo)))} <span class="mudo">· ${h.n}×</span></button>`).join('')}</div>` : ''}
       ${sugestoes.length ? `<h3>${historico.length ? 'Outras sugestões' : 'Sugestões'}</h3><div class="chips">${sugestoes.slice(0, 10).map((c) => `<button class="chip" data-sug="${esc(c)}">${esc(rotulo(itemPorCodigo(obra, c)))}</button>`).join('')}</div>` : ''}
       <h3>Em qual item entra?</h3>
@@ -545,6 +632,14 @@ function gavetaApropriar(obraId, lancId) {
     desenharLinhas();
   };
   g.querySelector('#cancelaAp').onclick = fecharGaveta;
+  g.querySelector('#salvaDoc').onclick = () => {
+    const quem = g.querySelector('#quem').value.trim();
+    if (!quem) { g.querySelector('#msgDoc').innerHTML = '<span class="neg">Preencha "Quem está apropriando" abaixo.</span>'; return; }
+    store.definirUsuario(quem);
+    store.salvar(definirStatusDocumento(store.obter(obraId), l.id, g.querySelector('#selDoc').value, quem));
+    render();
+    gavetaApropriar(obraId, l.id);
+  };
   g.querySelector('#gravaAp').onclick = () => {
     const apl = ler();
     const quem = g.querySelector('#quem').value.trim();

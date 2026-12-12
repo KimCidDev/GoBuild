@@ -16,10 +16,11 @@ export const REGRAS = {
   //   acima de meta + tolerância      → trava; precisa de autorização (Anderson ou Pietro)
   // A trava nunca fica acima do custo cheio. Tolerância 0 = trava exatamente na meta.
   // Compra CA nunca trava: registra, sinaliza o desvio e avisa a diretoria.
-  // Pendência: o tamanho da tolerância (5% é chute) e quando zerar.
+  // Tolerância de 5% aprovada pelo Pietro para o começo (12/12). Pendência: quando zerar.
   toleranciaTrava: 0.05,
 
   autorizadores: ['Anderson', 'Pietro'],
-  // Quem é avisado quando um item passa da meta (CV ou CA). Pendência: só diretoria ou também a equipe?
-  avisarAoPassarMeta: ['Anderson', 'Pietro'],
+  // Quem é avisado quando um item passa da meta (CV ou CA). Pietro (12/12): inicialmente só ele e o
+  // Anderson; dá para incluir mais gente por e-mail da empresa, por obra. O envio real é da fase 2.
+  destinatariosPadrao: [{ nome: 'Pietro', email: '' }, { nome: 'Anderson', email: '' }],
 };

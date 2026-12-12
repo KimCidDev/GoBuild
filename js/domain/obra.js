@@ -22,7 +22,7 @@ export function ehDescendente(codigo, ancestral) {
   return codigo.startsWith(ancestral + '.');
 }
 
-export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPadrao, itens, lancamentos = [], origem = {} }) {
+export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPadrao, itens, lancamentos = [], origem = {}, verbasInternas = [], avisos }) {
   if (!Array.isArray(itens) || itens.length === 0) throw new Error('Obra sem itens de orçamento.');
   const codigos = new Set();
   for (const it of itens) {
@@ -37,13 +37,85 @@ export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPad
     itens,
     lancamentos: [],
     origem,
+    verbasInternas: [...verbasInternas],
+    avisos: avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
     criadaEm: new Date().toISOString(),
   };
   for (const l of lancamentos) {
     if (l.aplicacoes.length) validarRateio(obra, l.valor, l.aplicacoes);
-    obra.lancamentos.push(l);
+    obra.lancamentos.push({ ...l, statusDocumento: l.statusDocumento || classificarDocumento(l.documento) });
   }
   return obra;
+}
+
+// Obras gravadas por versões anteriores ganham os campos novos sem perder nada.
+export function normalizarObra(obra) {
+  return {
+    ...obra,
+    verbasInternas: obra.verbasInternas || [],
+    avisos: obra.avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
+    lancamentos: obra.lancamentos.map((l) => ({ ...l, statusDocumento: l.statusDocumento || classificarDocumento(l.documento) })),
+  };
+}
+
+// ---------- Situação do documento (flag; NÃO muda comprometido/realizado) ----------
+// Pietro (11/12): para comprometer caixa vale qualquer coisa, mas o documento deve ser NF ou orçamento.
+export const STATUS_DOC = {
+  NF: 'nf',                 // NF recebida
+  PROVISORIO: 'provisorio', // orçamento, cupom, fatura, recibo, Pix: vale para lançar, falta a NF
+  SEM: 'sem-documento',     // nada foi informado
+};
+export const ROTULO_DOC = { nf: 'NF recebida', provisorio: 'Documento provisório', 'sem-documento': 'Sem documento' };
+
+// Leitura automática do que veio da planilha. Provisória: quem confere pode trocar.
+export function classificarDocumento(documento) {
+  const d = String(documento ?? '').trim();
+  if (!d) return STATUS_DOC.SEM;
+  if (/^(nf|nfe|nf-e|nfs|nfse|nfs-e)?\s*[-:nº°.]*\s*\d[\d.\-/ ]*$/i.test(d)) return STATUS_DOC.NF;
+  return STATUS_DOC.PROVISORIO;
+}
+
+export function definirStatusDocumento(obra, lancamentoId, status, quem) {
+  if (!Object.values(STATUS_DOC).includes(status)) throw new Error('Situação de documento inválida.');
+  if (!quem || !String(quem).trim()) throw new Error('Informe quem está alterando.');
+  return {
+    ...obra,
+    lancamentos: obra.lancamentos.map((l) => (l.id === lancamentoId
+      ? { ...l, statusDocumento: status, documentoAlteradoPor: String(quem).trim(), documentoAlteradoEm: new Date().toISOString() }
+      : l)),
+  };
+}
+
+// ---------- Verbas internas (ex.: 1.1.6 Comercial) ----------
+// Continuam no orçamento exatamente como o Pietro montou; só saem da META DE COMPRAS
+// e aparecem à parte. Meta de verba interna = o próprio valor orçado (sem redução).
+export function ehVerbaInterna(obra, codigo) {
+  return (obra.verbasInternas || []).includes(codigo);
+}
+
+export function alternarVerbaInterna(obra, codigo) {
+  const item = itemPorCodigo(obra, codigo);
+  if (!item?.folha) throw new Error('Só itens (não grupos) podem ser verba interna.');
+  const atual = obra.verbasInternas || [];
+  return { ...obra, verbasInternas: atual.includes(codigo) ? atual.filter((c) => c !== codigo) : [...atual, codigo] };
+}
+
+// ---------- Avisos ----------
+const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export function definirDestinatarios(obra, destinatarios) {
+  const limpos = destinatarios
+    .map((d) => ({ nome: String(d.nome || '').trim(), email: String(d.email || '').trim().toLowerCase() }))
+    .filter((d) => d.nome || d.email);
+  for (const d of limpos) {
+    if (!d.nome) throw new Error(`Falta o nome de ${d.email}.`);
+    if (d.email && !RE_EMAIL.test(d.email)) throw new Error(`E-mail inválido: ${d.email}`);
+  }
+  if (!limpos.length) throw new Error('Deixe pelo menos uma pessoa recebendo os avisos.');
+  return { ...obra, avisos: { ...(obra.avisos || {}), destinatarios: limpos } };
+}
+
+export function nomesDosAvisos(obra) {
+  return (obra?.avisos?.destinatarios || REGRAS.destinatariosPadrao).map((d) => d.nome);
 }
 
 export function folhas(obra) {
@@ -137,12 +209,14 @@ export function posicoes(obra) {
   const fs = folhas(obra);
   for (const f of fs) {
     const a = acc.get(f.codigo) || { comprometido: 0, realizado: 0 };
-    res.set(f.codigo, posicao(metaDoItem(f.custo, obra.metaPct), f.custo, f.venda, a.comprometido, a.realizado));
+    const interna = ehVerbaInterna(obra, f.codigo);
+    const p = posicao(interna ? f.custo : metaDoItem(f.custo, obra.metaPct), f.custo, f.venda, a.comprometido, a.realizado);
+    res.set(f.codigo, { ...p, interna });
   }
   for (const g of obra.itens.filter((i) => !i.folha)) {
     let meta = 0, custo = 0, venda = 0, comp = 0, real = 0;
     for (const f of fs) {
-      if (!ehDescendente(f.codigo, g.codigo)) continue;
+      if (!ehDescendente(f.codigo, g.codigo) || ehVerbaInterna(obra, f.codigo)) continue;
       const p = res.get(f.codigo);
       meta += p.meta; custo += p.custo; venda += p.venda; comp += p.comprometido; real += p.realizado;
     }
@@ -153,14 +227,26 @@ export function posicoes(obra) {
 
 export function totaisDaObra(obra) {
   const ps = posicoes(obra);
-  const t = { meta: 0, custo: 0, venda: 0, comprometido: 0, realizado: 0, pendente: 0, nPendentes: 0 };
+  const t = { meta: 0, custo: 0, venda: 0, comprometido: 0, realizado: 0, pendente: 0, nPendentes: 0,
+    internas: { n: 0, orcado: 0, realizado: 0, venda: 0 } };
   for (const f of folhas(obra)) {
     const p = ps.get(f.codigo);
+    if (p.interna) {
+      t.internas.n += 1; t.internas.orcado += p.custo; t.internas.realizado += p.realizado + p.comprometido; t.internas.venda += p.venda;
+      continue;
+    }
     t.meta += p.meta; t.custo += p.custo; t.venda += p.venda;
     t.comprometido += p.comprometido; t.realizado += p.realizado;
   }
   for (const l of pendentes(obra)) { t.pendente += l.valor; t.nPendentes += 1; }
   t.saldo = t.meta - t.comprometido - t.realizado;
+  // Realizado por situação do documento (inclui notas ainda não apropriadas)
+  t.porDocumento = { nf: { n: 0, valor: 0 }, provisorio: { n: 0, valor: 0 }, 'sem-documento': { n: 0, valor: 0 } };
+  for (const l of obra.lancamentos) {
+    if (l.tipo !== TIPO.REALIZADO) continue;
+    const k = l.statusDocumento || classificarDocumento(l.documento);
+    t.porDocumento[k].n += 1; t.porDocumento[k].valor += l.valor;
+  }
   return t;
 }
 
@@ -182,7 +268,7 @@ export function limiteDeTrava(pos, tolerancia = REGRAS.toleranciaTrava) {
   return Math.min(pos.custo, Math.round(pos.meta * (1 + tolerancia)));
 }
 
-export function avaliarPedidoCV(pos, valor, tolerancia = REGRAS.toleranciaTrava) {
+export function avaliarPedidoCV(pos, valor, tolerancia = REGRAS.toleranciaTrava, destinatarios = REGRAS.destinatariosPadrao.map((d) => d.nome)) {
   const depois = pos.consumido + valor;
   const trava = limiteDeTrava(pos, tolerancia);
   let nivel = 'ok';
@@ -195,17 +281,17 @@ export function avaliarPedidoCV(pos, valor, tolerancia = REGRAS.toleranciaTrava)
     saldoDepois: pos.meta - depois,
     saldoCustoDepois: pos.custo - depois,
     precisaAutorizacaoDe: nivel === 'autorizacao' ? REGRAS.autorizadores : [],
-    avisar: nivel === 'ok' ? [] : REGRAS.avisarAoPassarMeta,
+    avisar: nivel === 'ok' ? [] : destinatarios,
   };
 }
 
 // Compra já realizada (CA): nunca trava. Só diz se houve desvio.
-export function avaliarCompraCA(pos, valor) {
+export function avaliarCompraCA(pos, valor, destinatarios = REGRAS.destinatariosPadrao.map((d) => d.nome)) {
   const depois = pos.consumido + valor;
   return {
     trava: false,
     desvio: statusDaPosicao({ meta: pos.meta, custo: pos.custo, consumido: depois }),
-    avisar: depois > pos.meta ? REGRAS.avisarAoPassarMeta : [],
+    avisar: depois > pos.meta ? destinatarios : [],
     saldoAntes: pos.saldo,
     saldoDepois: pos.meta - depois,
   };

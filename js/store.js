@@ -1,6 +1,8 @@
 // Armazenamento local (fase 1). Os dados da obra ficam só no navegador de quem importou.
 // Na fase 2 isto vira o backend compartilhado; a interface deste módulo foi pensada para isso.
 
+import { normalizarObra } from './domain/obra.js';
+
 const CHAVE = 'gobuild:obras:v1';
 const CHAVE_USUARIO = 'gobuild:usuario';
 let memoria = null; // reserva se o navegador bloquear o armazenamento
@@ -25,8 +27,8 @@ function gravar(obras) {
 }
 
 export const store = {
-  listar: () => ler(),
-  obter: (id) => ler().find((o) => o.id === id) || null,
+  listar: () => ler().map(normalizarObra),
+  obter: (id) => { const o = ler().find((x) => x.id === id); return o ? normalizarObra(o) : null; },
   salvar(obra) {
     const obras = ler().filter((o) => o.id !== obra.id);
     obras.push(obra);

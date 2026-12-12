@@ -71,7 +71,7 @@ test('CV: trava na meta + tolerância; entre a meta e a trava só avisa a direto
   assert.equal(avaliarPedidoCV(p, R(280), 0.05).nivel, 'ok');
   const alerta = avaliarPedidoCV(p, R(290), 0.05);
   assert.equal(alerta.nivel, 'alerta');
-  assert.deepEqual(alerta.avisar, ['Anderson', 'Pietro']);
+  assert.deepEqual(alerta.avisar, ['Pietro', 'Anderson']);
   const trava = avaliarPedidoCV(p, R(295), 0.05);
   assert.equal(trava.nivel, 'autorizacao');
   assert.equal(trava.limiteTrava, R(294));
@@ -88,7 +88,7 @@ test('CA nunca trava, só sinaliza o desvio', () => {
   const r = avaliarCompraCA(p, R(1000));
   assert.equal(r.trava, false);
   assert.equal(r.desvio, 'estouro');
-  assert.deepEqual(r.avisar, ['Anderson', 'Pietro']);
+  assert.deepEqual(r.avisar, ['Pietro', 'Anderson']);
 });
 
 test('apropriação de pendente exige rateio fechado e registra quem apropriou', () => {
@@ -105,4 +105,49 @@ test('apropriação de pendente exige rateio fechado e registra quem apropriou',
   assert.equal(l.apropriadoPor, 'Ana');
   assert.equal(extrato(obra, '14.2.3')[0].rateado, true);
   assert.equal(totaisDaObra(obra).realizado, R(191.70));
+});
+
+test('flags de documento: leitura automática e troca manual, sem mexer no realizado', async () => {
+  const { classificarDocumento, definirStatusDocumento } = await import('../js/domain/obra.js');
+  assert.equal(classificarDocumento('549189'), 'nf');
+  assert.equal(classificarDocumento('NF 123'), 'nf');
+  assert.equal(classificarDocumento(''), 'sem-documento');
+  assert.equal(classificarDocumento('CF 411986'), 'provisorio');
+  assert.equal(classificarDocumento('FT 00054'), 'provisorio');
+  let obra = criarObra({ nome: 'X', itens: itensPintura(), lancamentos: [
+    { id: 'a', tipo: TIPO.REALIZADO, valor: R(100), documento: '', aplicacoes: [{ codigo: '14.2.3', valor: R(100) }] },
+  ] });
+  assert.equal(totaisDaObra(obra).porDocumento['sem-documento'].valor, R(100));
+  obra = definirStatusDocumento(obra, 'a', 'nf', 'Mariana');
+  const t = totaisDaObra(obra);
+  assert.equal(t.porDocumento.nf.valor, R(100));
+  assert.equal(t.realizado, R(100), 'flag não muda o realizado');
+  assert.throws(() => definirStatusDocumento(obra, 'a', 'pago', 'X'), /inválida/);
+});
+
+test('verba interna sai da meta de compras e aparece à parte, sem redução', async () => {
+  const { alternarVerbaInterna } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura() });
+  const antes = totaisDaObra(obra);
+  obra = alternarVerbaInterna(obra, '14.2.2');
+  const t = totaisDaObra(obra);
+  assert.equal(t.meta, antes.meta - R(800));
+  assert.equal(t.internas.orcado, R(1000));
+  assert.equal(posicoes(obra).get('14.2.2').meta, R(1000), 'verba interna não tem redução de meta');
+  assert.equal(posicoes(obra).get('14.2').custo, R(350), 'grupo não soma a verba interna');
+  obra = alternarVerbaInterna(obra, '14.2.2');
+  assert.equal(totaisDaObra(obra).meta, antes.meta, 'volta ao normal');
+  assert.throws(() => alternarVerbaInterna(obra, '14.2'), /grupos/);
+});
+
+test('avisos: destinatários configuráveis por obra, e-mail validado', async () => {
+  const { definirDestinatarios, nomesDosAvisos } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura() });
+  assert.deepEqual(nomesDosAvisos(obra), ['Pietro', 'Anderson']);
+  obra = definirDestinatarios(obra, [...obra.avisos.destinatarios, { nome: 'Marcelo', email: 'Marcelo@Empresa.com.br' }]);
+  assert.equal(obra.avisos.destinatarios[2].email, 'marcelo@empresa.com.br');
+  const p = posicoes(obra).get('14.2.3');
+  assert.deepEqual(avaliarPedidoCV(p, R(290), 0.05, nomesDosAvisos(obra)).avisar, ['Pietro', 'Anderson', 'Marcelo']);
+  assert.throws(() => definirDestinatarios(obra, [{ nome: 'A', email: 'sem-arroba' }]), /inválido/);
+  assert.throws(() => definirDestinatarios(obra, []), /pelo menos/);
 });

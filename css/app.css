@@ -174,3 +174,20 @@ tr.disc.aberta .seta { transform: rotate(90deg); }
 .vazio { text-align: center; padding: 40px 20px; color: var(--mudo); }
 .rodape { max-width: 1280px; margin: 10px auto 30px; padding: 0 20px; color: var(--mudo); font-size: 12px; }
 .nw, td.num, .dl dd { white-space: nowrap; }
+
+/* v0.2: situação do documento, verbas internas, avisos */
+.s-nf { background: var(--ok-bg); color: var(--ok); }
+.s-provisorio { background: var(--perto-bg); color: var(--perto); }
+.s-sem-documento { background: var(--estouro-bg); color: var(--estouro); }
+.docs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: -4px 0 16px; font-size: 13px; }
+.docs .r { color: var(--mudo); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
+.docs button { border: 1px solid var(--linha); background: #fff; border-radius: 999px; padding: 4px 10px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.docs button:hover { border-color: var(--navy-2); }
+.docs .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.dot.nf { background: var(--ok); } .dot.provisorio { background: #d69e10; } .dot.sem-documento { background: var(--estouro); }
+.internas { margin-top: 16px; }
+.internas h3 { display: flex; gap: 8px; align-items: baseline; }
+.sugere { background: #fff8f5; border: 1px dashed #f1b9a6; border-radius: var(--raio); padding: 10px 12px; margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dest-lin { display: grid; grid-template-columns: 1fr 1.4fr 32px; gap: 8px; margin-bottom: 8px; }
+.dest-lin .x { border: 0; background: none; font-size: 18px; color: var(--mudo); cursor: pointer; }
+.linha-doc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--fundo); border-radius: 8px; padding: 8px 10px; margin-bottom: 14px; }
