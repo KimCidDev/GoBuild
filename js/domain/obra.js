@@ -22,7 +22,7 @@ export function ehDescendente(codigo, ancestral) {
   return codigo.startsWith(ancestral + '.');
 }
 
-export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPadrao, itens, lancamentos = [], origem = {}, verbasInternas, avisos }) {
+export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPadrao, itens, lancamentos = [], origem = {}, verbasInternas, avisos, escopo = {} }) {
   if (!Array.isArray(itens) || itens.length === 0) throw new Error('Obra sem itens de orçamento.');
   const codigos = new Set();
   for (const it of itens) {
@@ -38,6 +38,7 @@ export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPad
     lancamentos: [],
     origem,
     verbasInternas: verbasInternas ? [...verbasInternas] : sugerirVerbasInternas(itens),
+    escopo: { ...escopo },
     avisos: avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
     criadaEm: new Date().toISOString(),
   };
@@ -77,6 +78,60 @@ export function naturezaDoItem(itens, item) {
 }
 export const ROTULO_NATUREZA = { material: 'Material', 'mao-de-obra': 'Mão de obra', misto: 'Misto' };
 
+// ---------- Escopo de obra: contratação por item ----------
+export const STATUS_CONTRATACAO = { NAO: 'nao-contratado', ANDAMENTO: 'em-andamento', CONTRATADO: 'contratado' };
+export const ROTULO_CONTRATACAO = { 'nao-contratado': 'Não contratado', 'em-andamento': 'Em andamento', contratado: 'Contratado' };
+export const ROTULO_URGENCIA = { 'em-dia': 'Em dia', 'no-radar': 'No radar', urgente: 'Urgente', 'sem-data': 'Sem data' };
+
+export function lerStatusContratacao(texto) {
+  const t = String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  if (!t) return null;
+  if (t.startsWith('NAO')) return STATUS_CONTRATACAO.NAO;
+  if (t.startsWith('EM AND')) return STATUS_CONTRATACAO.ANDAMENTO;
+  if (t.startsWith('CONTRAT')) return STATUS_CONTRATACAO.CONTRATADO;
+  return null;
+}
+
+// Dias entre hoje e a data de entrada (YYYY-MM-DD), em dias corridos.
+export function diasAte(entrada, hoje = new Date()) {
+  if (!entrada) return null;
+  const [y, m, d] = entrada.slice(0, 10).split('-').map(Number);
+  const alvo = Date.UTC(y, m - 1, d);
+  const h = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  return Math.round((alvo - h) / 864e5);
+}
+
+// Regra da planilha (≤ 7 urgente, ≤ 14 no radar), com dois ajustes:
+//  - item contratado cuja entrada já passou está em dia (a planilha mostra assim);
+//  - item contratado que entra nos próximos 14 dias fica "no radar" (está chegando), nunca urgente;
+//  - sem data: contratado = em dia; o resto = "sem data" (a planilha mostrava URGENTE por engano da fórmula).
+export function urgenciaDoEscopo(reg, hoje = new Date()) {
+  const status = reg?.status || STATUS_CONTRATACAO.NAO;
+  const dias = diasAte(reg?.entrada, hoje);
+  if (dias === null) return status === STATUS_CONTRATACAO.CONTRATADO ? 'em-dia' : 'sem-data';
+  if (status === STATUS_CONTRATACAO.CONTRATADO) return dias >= 0 && dias <= REGRAS.escopoDiasRadar ? 'no-radar' : 'em-dia';
+  if (dias <= REGRAS.escopoDiasUrgente) return 'urgente';
+  if (dias <= REGRAS.escopoDiasRadar) return 'no-radar';
+  return 'em-dia';
+}
+
+export function definirEscopo(obra, codigo, { entrada, status }, quem) {
+  const item = itemPorCodigo(obra, codigo);
+  if (!item?.folha) throw new Error('Escopo só para itens (não grupos).');
+  if (status && !Object.values(STATUS_CONTRATACAO).includes(status)) throw new Error('Status inválido.');
+  if (entrada && !/^\d{4}-\d{2}-\d{2}$/.test(entrada)) throw new Error('Data inválida.');
+  const atual = (obra.escopo || {})[codigo] || {};
+  return {
+    ...obra,
+    escopo: { ...(obra.escopo || {}), [codigo]: {
+      entrada: entrada === undefined ? atual.entrada ?? null : entrada || null,
+      status: status || atual.status || STATUS_CONTRATACAO.NAO,
+      atualizadoPor: String(quem || '').trim() || null,
+      atualizadoEm: new Date().toISOString(),
+    } },
+  };
+}
+
 // Curva ABC: itens de compra ordenados pelo custo; A até 80% do total, B até 95%, C o resto.
 export function curvaABC(obra) {
   const fs = obra.itens.filter((i) => i.folha && !(obra.verbasInternas || []).includes(i.codigo) && i.custo > 0)
@@ -96,6 +151,7 @@ export function normalizarObra(obra) {
     ...obra,
     itens: obra.itens.map((i) => (i.folha && i.natureza === undefined ? { ...i, natureza: naturezaDoItem(obra.itens, i) } : i)),
     verbasInternas: obra.verbasInternas || sugerirVerbasInternas(obra.itens),
+    escopo: obra.escopo || {},
     avisos: obra.avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
     lancamentos: obra.lancamentos.map((l) => ({ ...l, statusDocumento: l.statusDocumento || classificarDocumento(l.documento) })),
   };
@@ -111,7 +167,8 @@ export const STATUS_DOC = {
   PROVISORIO: 'provisorio', // orçamento, recibo, RPA, comprovante Pix: vale para lançar, falta o documento válido
   SEM: 'sem-documento',     // a planilha não informa documento (não quer dizer que ele não exista)
 };
-export const ROTULO_DOC = { nf: 'NF recebida', provisorio: 'Documento provisório', 'sem-documento': 'Sem documento informado' };
+// Na Go!, compra ainda sem NF é "código zero" (Kim, 12/12): provisório e sem documento são os dois tipos de código zero.
+export const ROTULO_DOC = { nf: 'NF recebida', provisorio: 'Código zero · provisório', 'sem-documento': 'Código zero · sem documento' };
 export const DICA_DOC = {
   nf: 'NF, cupom fiscal (CF) ou fatura de locação (FT)',
   provisorio: 'orçamento, recibo, RPA ou comprovante de Pix',

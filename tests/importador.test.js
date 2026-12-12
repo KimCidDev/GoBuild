@@ -113,3 +113,17 @@ test('códigos repetidos: propõe numeração pela estrutura das linhas', async 
   assert.deepEqual(r.ignoradas, [7]);
   assert.equal(r.mapa.find((m) => m.linha === 4).para, '4.1.2');
 });
+
+test('aba STATUS CONTRATAÇÃO vira escopo da obra', () => {
+  const pasta = pastaExemplo();
+  pasta.abas['STATUS CONTRATAÇÃO'] = { formulas: new Set(), grid: [
+    [null, null, 'DATA ATUAL', '2026-12-01', null, 'EM DIA', 'CONTRATADO'], [], [], [],
+    ['CÓDIGO', 'ITEM', 'VALOR', 'ENTRADA', null, 'URGÊNCIA', 'STATUS'],
+    ['14.2.3', 'Efeito cimento queimado', 350, '2026-12-13T00:00:00.000Z', 12, 'NO RADAR', 'NÃO CONTRATADO'],
+    ['14.2.2', 'Material', 1000, null, null, 'URGENTE', null],
+  ] };
+  const r = importarPlanilhaPadrao(pasta);
+  assert.equal(r.escopo.n, 1);
+  assert.deepEqual(r.proposta.escopo['14.2.3'].entrada, '2026-12-13');
+  assert.equal(r.proposta.escopo['14.2.3'].status, 'nao-contratado');
+});

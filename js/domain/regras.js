@@ -20,6 +20,10 @@ export const REGRAS = {
   toleranciaTrava: 0.05,
 
   autorizadores: ['Anderson', 'Pietro'],
+  // Escopo de obra (aba STATUS CONTRATAÇÃO): dias até a data de entrada do item na obra.
+  // Fórmula da planilha: ≤ 7 dias = URGENTE; ≤ 14 = NO RADAR; senão EM DIA.
+  escopoDiasUrgente: 7,
+  escopoDiasRadar: 14,
   // Quem confere a situação do documento das notas (Kim, 12/12).
   conferenteDocumentos: 'Marcelo',
   // Quem é avisado quando um item passa da meta (CV ou CA). Pietro (12/12): o mais importante é

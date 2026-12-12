@@ -189,3 +189,27 @@ test('curva ABC: A até 80% do custo, B até 95%, C o resto', async () => {
   const obra = criarObra({ nome: 'X', itens, verbasInternas: [] });
   assert.deepEqual(curvaABC(obra).map((l) => l.classe), ['A', 'A', 'B', 'C']);
 });
+
+test('escopo: urgência pela data de entrada (≤ 7 urgente, ≤ 14 no radar) e pelo status', async () => {
+  const { urgenciaDoEscopo } = await import('../js/domain/obra.js');
+  const hoje = new Date(2026, 11, 1); // 01/12/2026
+  const u = (entrada, status) => urgenciaDoEscopo({ entrada, status }, hoje);
+  assert.equal(u('2026-12-02', 'nao-contratado'), 'urgente');   // caçambas
+  assert.equal(u('2026-11-25', 'nao-contratado'), 'urgente');   // já passou
+  assert.equal(u('2026-12-10', 'nao-contratado'), 'no-radar');
+  assert.equal(u('2026-12-13', 'contratado'), 'no-radar');      // contratado e chegando
+  assert.equal(u('2026-11-16', 'contratado'), 'em-dia');        // contratado, já entrou
+  assert.equal(u('2027-01-20', 'nao-contratado'), 'em-dia');
+  assert.equal(u(null, 'contratado'), 'em-dia');
+  assert.equal(u(null, 'em-andamento'), 'sem-data');
+});
+
+test('escopo: atualizar data e status registra quem', async () => {
+  const { definirEscopo } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', itens: itensPintura() });
+  obra = definirEscopo(obra, '14.2.3', { entrada: '2026-12-20', status: 'em-andamento' }, 'Pietro');
+  assert.deepEqual([obra.escopo['14.2.3'].entrada, obra.escopo['14.2.3'].status, obra.escopo['14.2.3'].atualizadoPor], ['2026-12-20', 'em-andamento', 'Pietro']);
+  obra = definirEscopo(obra, '14.2.3', { status: 'contratado' }, 'Pietro');
+  assert.equal(obra.escopo['14.2.3'].entrada, '2026-12-20', 'mantém a data');
+  assert.throws(() => definirEscopo(obra, '14.2', { status: 'contratado' }, 'X'), /grupos/);
+});

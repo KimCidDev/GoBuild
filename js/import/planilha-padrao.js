@@ -10,7 +10,7 @@
 import { paraCentavos } from '../domain/dinheiro.js';
 import { REGRAS } from '../domain/regras.js';
 import { sugerirAplicacoes } from '../domain/sugestoes.js';
-import { TIPO, naturezaDoItem } from '../domain/obra.js';
+import { TIPO, naturezaDoItem, lerStatusContratacao } from '../domain/obra.js';
 
 const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const ehErro = (v) => v && typeof v === 'object' && 'erro' in v;
@@ -344,6 +344,34 @@ export const MOTIVOS = {
   'valor-aplicado-diferente': 'Valor aplicado diferente do valor da nota',
 };
 
+// ---------- STATUS CONTRATAÇÃO: escopo de obra ----------
+
+export function importarEscopo(aba, itens) {
+  const escopo = {};
+  if (!aba) return { escopo, n: 0 };
+  let cab = null;
+  for (let l = 0; l < Math.min(aba.grid.length, 20) && !cab; l++) {
+    const row = (aba.grid[l] || []).map(norm);
+    const c = row.indexOf('codigo'), e = row.indexOf('entrada'), st = row.indexOf('status');
+    if (c >= 0 && e >= 0 && st >= 0) cab = { l, c, e, st };
+  }
+  if (!cab) return { escopo, n: 0 };
+  const folhas = new Set(itens.filter((i) => i.folha).map((i) => i.codigo));
+  let n = 0;
+  for (let l = cab.l + 1; l < aba.grid.length; l++) {
+    const row = aba.grid[l] || [];
+    const cod = row[cab.c] == null || ehErro(row[cab.c]) ? null : String(row[cab.c]).trim();
+    if (!cod || !folhas.has(cod)) continue;
+    const ent = row[cab.e];
+    const entrada = typeof ent === 'string' && /^\d{4}-\d{2}-\d{2}/.test(ent) ? ent.slice(0, 10) : null;
+    const status = lerStatusContratacao(row[cab.st]);
+    if (!entrada && !status) continue;
+    escopo[cod] = { entrada, status: status || 'nao-contratado', atualizadoPor: 'planilha', atualizadoEm: null };
+    n += 1;
+  }
+  return { escopo, n };
+}
+
 // ---------- tudo junto ----------
 
 export function importarPlanilhaPadrao(pasta) {
@@ -359,6 +387,8 @@ export function importarPlanilhaPadrao(pasta) {
   if (!metaLida) avisos.push({ tipo: 'meta-padrao', texto: `Não achei o percentual da meta na aba METAS X REALIZADO. Usei ${REGRAS.metaPctPadrao * 100}% (dá para mudar antes de confirmar).` });
 
   const notas = importarNotas(acharAba(pasta, 'NOTAS'), orc.itens);
+  // Com numeração sugerida, os códigos da aba STATUS (que apontam para os códigos antigos) não valem.
+  const esc = orc.renumeracao ? { escopo: {}, n: 0 } : importarEscopo(acharAba(pasta, 'STATUS CONTRATAÇÃO', 'STATUS CONTRATACAO', 'ESCOPO'), orc.itens);
   avisos.push(...notas.avisos);
 
   const pend = notas.lancamentos.filter((l) => l.motivoPendencia);
@@ -382,10 +412,12 @@ export function importarPlanilhaPadrao(pasta) {
       metaPctOrigem: metaLida ? metaLida.onde : 'padrão do sistema',
       itens: orc.itens,
       lancamentos: notas.lancamentos,
+      escopo: esc.escopo,
       origem: { arquivo: pasta.nomeArquivo || '', importadoEm: new Date().toISOString() },
     },
     conferencia: orc.conferencia,
     renumeracao: orc.renumeracao,
+    escopo: { n: esc.n },
     notas: {
       n: notas.lancamentos.length,
       total: soma(notas.lancamentos),

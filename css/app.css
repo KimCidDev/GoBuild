@@ -228,3 +228,12 @@ tr.sem-clique td { cursor: default; }
   .shell { grid-template-columns: 1fr; }
   .menu { position: static; max-height: none; }
 }
+
+/* v0.4: escopo de obra */
+.s-semdata { background: var(--linha-2); color: var(--mudo); }
+.tab-escopo input[type=date] { padding: 4px 6px; font-size: 13px; }
+.tab-escopo select { padding: 4px 6px; font-size: 13px; font-weight: 600; }
+.st-contratado { background: var(--ok-bg); color: var(--ok); border-color: #b9dcc7; }
+.st-em-andamento { background: var(--perto-bg); color: var(--perto); border-color: #f1d79a; }
+.st-nao-contratado { background: var(--estouro-bg); color: var(--estouro); border-color: #f0b8bb; }
+.docs .zero { font-weight: 600; color: var(--estouro); margin-right: 6px; }
