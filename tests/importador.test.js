@@ -97,3 +97,19 @@ test('histórico do fornecedor sugere onde ele já foi lançado', async () => {
   ];
   assert.deepEqual(sugerirPorHistorico('Tintas Exemplo', ls), [{ codigo: '14.2.2', n: 2 }, { codigo: '14.2.3', n: 1 }]);
 });
+
+test('códigos repetidos: propõe numeração pela estrutura das linhas', async () => {
+  const { proporNumeracao } = await import('../js/import/planilha-padrao.js');
+  const b = (codigo, descricao, unidade, linha) => ({ codigo, descricao, unidade, linha, custo: 0, venda: 0 });
+  const brutos = [
+    b('4', 'ESTRUTURA', null, 1),
+    b('4.1', 'MATERIAL METÁLICO', null, 2), b('4.1', 'Material estrutura', 'kg', 3), b('4.4', 'Material escada', 'und', 4),
+    b('4.2', 'MÃO DE OBRA METÁLICO', null, 5), b('4.5', 'Mão de obra estrutura', 'm²', 6),
+    b('4.6', '', null, 7),
+    b('5', 'IMPERMEABILIZAÇÃO', null, 8), b('5.1', 'Material', 'm²', 9), b('5.2', 'Mão de obra', 'm²', 10),
+  ];
+  const r = proporNumeracao(brutos);
+  assert.deepEqual(r.brutos.map((x) => x.codigo), ['4', '4.1', '4.1.1', '4.1.2', '4.2', '4.2.1', '5', '5.1', '5.2']);
+  assert.deepEqual(r.ignoradas, [7]);
+  assert.equal(r.mapa.find((m) => m.linha === 4).para, '4.1.2');
+});

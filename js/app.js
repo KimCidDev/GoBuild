@@ -10,7 +10,7 @@ import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 import { REGRAS } from './domain/regras.js';
 
-const VERSAO = 'v0.3 · fase 1';
+const VERSAO = 'v0.3.1 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -191,6 +191,17 @@ function viewConferencia() {
       </table></div>
     </div>
 
+    ${r.renumeracao ? `<div class="card renum"><h2>Numeração sugerida <span class="provisorio">confirme antes de criar</span></h2>
+      <p>O Excel tem <strong>${r.renumeracao.repetidos.length} códigos repetidos</strong> (${esc(r.renumeracao.repetidos.slice(0, 8).join(', '))}${r.renumeracao.repetidos.length > 8 ? '…' : ''}). Código repetido faz a compra cair no item errado, então o sistema propôs uma numeração seguindo a ordem das linhas: cada disciplina mantém o seu número, cada grupo (MATERIAL…, MÃO DE OBRA…) vira um subnível, e os itens são numerados dentro dele.</p>
+      <p class="mudo peq">${r.renumeracao.mapa.length} códigos mudam${r.renumeracao.ignoradas.length ? ` · ${r.renumeracao.ignoradas.length} linhas sem descrição e sem valor foram ignoradas (linhas ${r.renumeracao.ignoradas.join(', ')})` : ''}. <strong>Atualize o Excel com a mesma numeração</strong> para que a planilha, o sistema e a equipe usem o mesmo código.</p>
+      <div class="tabela-wrap" style="max-height:320px;overflow:auto"><table>
+        <thead><tr><th class="num">Linha</th><th>De</th><th>Para</th><th>Descrição</th></tr></thead>
+        <tbody>${r.renumeracao.mapa.map((m) => `<tr><td class="num mudo">${m.linha}</td><td class="cod">${esc(m.de)}</td><td class="cod"><strong>${esc(m.para)}</strong></td><td>${esc(m.descricao)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <div class="linha-acoes" style="justify-content:space-between;margin-top:12px">
+        <button class="btn" id="baixaRenum">Baixar lista de → para (CSV, abre no Excel)</button>
+        <label><input type="checkbox" id="aceitaRenum"> Usar a numeração sugerida</label>
+      </div></div>` : ''}
     ${sugerirVerbasInternas(p.itens).length ? `<div class="card"><h2>Verbas internas</h2>
       <p>Vão aparecer <strong>fora da meta de compras</strong>, à parte, por serem vendidas sem BDI: ${sugerirVerbasInternas(p.itens).map((c) => { const i = p.itens.find((x) => x.codigo === c); return `<strong>${esc(c)} ${esc(i.descricao)}</strong> (${brl(i.custo)})`; }).join(', ')}. Dá para trazer de volta para a meta de compras depois, com um clique.</p></div>` : ''}
     ${r.avisos.length ? `<div class="card"><h2>Pontos para olhar na planilha (${r.avisos.length})</h2>
@@ -213,13 +224,28 @@ function viewConferencia() {
   inputPct.addEventListener('input', atualizaMeta);
   atualizaMeta();
   const assumo = document.getElementById('assumo');
-  if (assumo) assumo.addEventListener('change', () => { document.getElementById('confirmar').disabled = !assumo.checked; });
+  const aceitaRenum = document.getElementById('aceitaRenum');
+  const atualizaBotao = () => {
+    document.getElementById('confirmar').disabled = bloqueado || (!c.ok && !assumo?.checked) || (!!r.renumeracao && !aceitaRenum?.checked);
+  };
+  assumo?.addEventListener('change', atualizaBotao);
+  aceitaRenum?.addEventListener('change', atualizaBotao);
+  atualizaBotao();
+  document.getElementById('baixaRenum')?.addEventListener('click', () => {
+    const linhas = [['linha', 'codigo_antigo', 'codigo_novo', 'descricao'], ...r.renumeracao.mapa.map((m) => [m.linha, m.de, m.para, m.descricao])];
+    const csv = '\ufeff' + linhas.map((l) => l.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `numeracao-sugerida-${(p.nome || 'obra').replace(/[^\w-]+/g, '-')}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
   document.getElementById('cancelar').onclick = () => { estado.importacao = null; ir('#/'); };
   document.getElementById('confirmar').onclick = () => {
     const nome = document.getElementById('nome').value.trim() || p.nome;
     const metaPct = Math.min(0.9, Math.max(0, Number(inputPct.value) / 100));
     const slug = semAcento(nome).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'obra';
-    const obra = criarObra({ ...p, id: `${slug}-${Date.now().toString(36)}`, nome, metaPct, origem: { ...p.origem, conferenciaOk: c.ok } });
+    const obra = criarObra({ ...p, id: `${slug}-${Date.now().toString(36)}`, nome, metaPct, origem: { ...p.origem, conferenciaOk: c.ok, numeracaoSugerida: !!r.renumeracao } });
     if (!store.salvar(obra)) alert('Não consegui gravar no navegador (armazenamento bloqueado ou cheio). A obra fica só nesta aba.');
     estado.importacao = null;
     estado.abertas = new Set();

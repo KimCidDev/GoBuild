@@ -147,9 +147,18 @@ export function importarOrcamento(aba) {
   }
 
   // Hierarquia: folha = nenhum outro código começa com "codigo."
-  const codigos = brutos.map((b) => b.codigo);
-  const repetidos = codigos.filter((c, i) => codigos.indexOf(c) !== i);
-  if (repetidos.length) erros.push(`Códigos repetidos no orçamento: ${[...new Set(repetidos)].join(', ')}.`);
+  let codigos = brutos.map((b) => b.codigo);
+  let repetidos = codigos.filter((c, i) => codigos.indexOf(c) !== i);
+  let renumeracao = null;
+  if (repetidos.length) {
+    // Modelo em reorganização: propõe uma numeração pela estrutura das linhas. Só vale com confirmação.
+    const sug = proporNumeracao(brutos);
+    renumeracao = { repetidos: [...new Set(repetidos)], ...sug };
+    brutos.splice(0, brutos.length, ...sug.brutos);
+    codigos = brutos.map((b) => b.codigo);
+    repetidos = codigos.filter((c, i) => codigos.indexOf(c) !== i);
+    if (repetidos.length) erros.push(`Códigos repetidos no orçamento: ${[...new Set(repetidos)].join(', ')}.`);
+  }
   const itens = brutos.map((b) => {
     const folha = !codigos.some((c) => c.startsWith(b.codigo + '.'));
     const nivel = b.codigo.split('.').length;
@@ -177,6 +186,13 @@ export function importarOrcamento(aba) {
     delete f._digitado;
   }
 
+  // Muitos itens zerados = modelo em branco ou em montagem: um aviso só, em vez de dezenas.
+  const zerados = avisos.filter((a) => a.tipo === 'item-zerado');
+  if (zerados.length > 5) {
+    for (let k = avisos.length - 1; k >= 0; k--) if (avisos[k].tipo === 'item-zerado') avisos.splice(k, 1);
+    avisos.push({ tipo: 'item-zerado', texto: `${zerados.length} itens sem valor (${zerados.slice(0, 6).map((a) => a.codigo).join(', ')}…). Se é um modelo em branco, está tudo certo; numa obra real, esses itens ficam com meta zero.` });
+  }
+
   // Conferência de totais
   const soma = fs.reduce((a, f) => ({ custo: a.custo + f.custo, venda: a.venda + f.venda }), { custo: 0, venda: 0 });
   const rodape = acharRodape(aba, ultimaLinhaItem + 1);
@@ -197,7 +213,36 @@ export function importarOrcamento(aba) {
   };
   for (const g of itens) if (!g.folha) delete g.totalPlanilha;
 
-  return { itens, conferencia, avisos, erros, endereco: acharEndereco(aba, cab.l), nomeObra: acharNomeObra(aba, cab.l) };
+  return { itens, conferencia, avisos, erros, renumeracao, endereco: acharEndereco(aba, cab.l), nomeObra: acharNomeObra(aba, cab.l) };
+}
+
+// Numeração sugerida a partir da ordem das linhas:
+//  - disciplina = código inteiro (mantido);
+//  - grupo = linha sem unidade seguida de item com unidade, ou seguida de código mais profundo;
+//  - item = o resto; linhas sem descrição e sem valor (modelo em branco) são ignoradas.
+export function proporNumeracao(brutos) {
+  const prof = (c) => c.split('.').length;
+  const vazio = (b) => !b.descricao && !b.custo && !b.venda;
+  const uteis = brutos.filter((b) => prof(b.codigo) === 1 || !vazio(b));
+  const ignoradas = brutos.filter((b) => prof(b.codigo) > 1 && vazio(b)).map((b) => b.linha);
+  const mapa = [];
+  const novos = [];
+  let disc = null, k = 0, grupo = null, i = 0;
+  uteis.forEach((b, idx) => {
+    const prox = uteis[idx + 1];
+    let novo;
+    if (prof(b.codigo) === 1) {
+      disc = b.codigo; k = 0; grupo = null; novo = disc;
+    } else {
+      const ehGrupo = !b.unidade && prox && prof(prox.codigo) > 1 && (!!prox.unidade || prof(prox.codigo) > prof(b.codigo));
+      if (ehGrupo) { grupo = `${disc}.${++k}`; i = 0; novo = grupo; }
+      else if (grupo) novo = `${grupo}.${++i}`;
+      else novo = `${disc}.${++k}`;
+    }
+    if (novo !== b.codigo) mapa.push({ linha: b.linha, de: b.codigo, para: novo, descricao: b.descricao });
+    novos.push({ ...b, codigo: novo });
+  });
+  return { brutos: novos, mapa, ignoradas };
 }
 
 function rotuloColuna(k) {
@@ -340,6 +385,7 @@ export function importarPlanilhaPadrao(pasta) {
       origem: { arquivo: pasta.nomeArquivo || '', importadoEm: new Date().toISOString() },
     },
     conferencia: orc.conferencia,
+    renumeracao: orc.renumeracao,
     notas: {
       n: notas.lancamentos.length,
       total: soma(notas.lancamentos),
