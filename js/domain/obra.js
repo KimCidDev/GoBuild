@@ -22,7 +22,7 @@ export function ehDescendente(codigo, ancestral) {
   return codigo.startsWith(ancestral + '.');
 }
 
-export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPadrao, itens, lancamentos = [], origem = {}, verbasInternas = [], avisos }) {
+export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPadrao, itens, lancamentos = [], origem = {}, verbasInternas, avisos }) {
   if (!Array.isArray(itens) || itens.length === 0) throw new Error('Obra sem itens de orçamento.');
   const codigos = new Set();
   for (const it of itens) {
@@ -37,7 +37,7 @@ export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPad
     itens,
     lancamentos: [],
     origem,
-    verbasInternas: [...verbasInternas],
+    verbasInternas: verbasInternas ? [...verbasInternas] : sugerirVerbasInternas(itens),
     avisos: avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
     criadaEm: new Date().toISOString(),
   };
@@ -48,11 +48,17 @@ export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPad
   return obra;
 }
 
+// Itens vendidos sem BDI (venda = custo) são verba interna por padrão. Pietro (12/12): o
+// comercial já fica numa parte diferente da planilha; mostrar separado, com volta por toggle.
+export function sugerirVerbasInternas(itens) {
+  return itens.filter((f) => f.folha && f.custo > 0 && f.venda <= Math.round(f.custo * 1.01)).map((f) => f.codigo);
+}
+
 // Obras gravadas por versões anteriores ganham os campos novos sem perder nada.
 export function normalizarObra(obra) {
   return {
     ...obra,
-    verbasInternas: obra.verbasInternas || [],
+    verbasInternas: obra.verbasInternas || sugerirVerbasInternas(obra.itens),
     avisos: obra.avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
     lancamentos: obra.lancamentos.map((l) => ({ ...l, statusDocumento: l.statusDocumento || classificarDocumento(l.documento) })),
   };

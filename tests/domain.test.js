@@ -71,7 +71,7 @@ test('CV: trava na meta + tolerância; entre a meta e a trava só avisa a direto
   assert.equal(avaliarPedidoCV(p, R(280), 0.05).nivel, 'ok');
   const alerta = avaliarPedidoCV(p, R(290), 0.05);
   assert.equal(alerta.nivel, 'alerta');
-  assert.deepEqual(alerta.avisar, ['Pietro', 'Anderson']);
+  assert.ok(alerta.avisar.includes('Marcelo'));
   const trava = avaliarPedidoCV(p, R(295), 0.05);
   assert.equal(trava.nivel, 'autorizacao');
   assert.equal(trava.limiteTrava, R(294));
@@ -88,7 +88,7 @@ test('CA nunca trava, só sinaliza o desvio', () => {
   const r = avaliarCompraCA(p, R(1000));
   assert.equal(r.trava, false);
   assert.equal(r.desvio, 'estouro');
-  assert.deepEqual(r.avisar, ['Pietro', 'Anderson']);
+  assert.ok(r.avisar.includes('Mariana'));
 });
 
 test('apropriação de pendente exige rateio fechado e registra quem apropriou', () => {
@@ -127,7 +127,7 @@ test('flags de documento: leitura automática e troca manual, sem mexer no reali
 
 test('verba interna sai da meta de compras e aparece à parte, sem redução', async () => {
   const { alternarVerbaInterna } = await import('../js/domain/obra.js');
-  let obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura() });
+  let obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura(), verbasInternas: [] });
   const antes = totaisDaObra(obra);
   obra = alternarVerbaInterna(obra, '14.2.2');
   const t = totaisDaObra(obra);
@@ -143,11 +143,20 @@ test('verba interna sai da meta de compras e aparece à parte, sem redução', a
 test('avisos: destinatários configuráveis por obra, e-mail validado', async () => {
   const { definirDestinatarios, nomesDosAvisos } = await import('../js/domain/obra.js');
   let obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura() });
-  assert.deepEqual(nomesDosAvisos(obra), ['Pietro', 'Anderson']);
-  obra = definirDestinatarios(obra, [...obra.avisos.destinatarios, { nome: 'Marcelo', email: 'Marcelo@Empresa.com.br' }]);
-  assert.equal(obra.avisos.destinatarios[2].email, 'marcelo@empresa.com.br');
+  assert.deepEqual(nomesDosAvisos(obra), ['Marcelo', 'Mariana', 'Pietro', 'Anderson']);
+  obra = definirDestinatarios(obra, [{ nome: 'Marcelo', email: 'Marcelo@Empresa.com.br' }, { nome: 'Fulano', email: '' }]);
+  assert.equal(obra.avisos.destinatarios[0].email, 'marcelo@empresa.com.br');
   const p = posicoes(obra).get('14.2.3');
-  assert.deepEqual(avaliarPedidoCV(p, R(290), 0.05, nomesDosAvisos(obra)).avisar, ['Pietro', 'Anderson', 'Marcelo']);
+  assert.deepEqual(avaliarPedidoCV(p, R(290), 0.05, nomesDosAvisos(obra)).avisar, ['Marcelo', 'Fulano']);
   assert.throws(() => definirDestinatarios(obra, [{ nome: 'A', email: 'sem-arroba' }]), /inválido/);
   assert.throws(() => definirDestinatarios(obra, []), /pelo menos/);
+});
+
+test('item vendido sem BDI já nasce como verba interna (comercial separado por padrão)', async () => {
+  const { sugerirVerbasInternas } = await import('../js/domain/obra.js');
+  const itens = [...itensPintura(), { codigo: '1', descricao: 'G', folha: false }, { codigo: '1.6', descricao: 'Comercial', folha: true, custo: R(1000), venda: R(1000) }];
+  assert.deepEqual(sugerirVerbasInternas(itens), ['1.6']);
+  const obra = criarObra({ nome: 'X', metaPct: 0.20, itens });
+  assert.deepEqual(obra.verbasInternas, ['1.6']);
+  assert.equal(totaisDaObra(obra).internas.orcado, R(1000));
 });

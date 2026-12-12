@@ -3,14 +3,14 @@ import { importarPlanilhaPadrao, MOTIVOS } from './import/planilha-padrao.js';
 import {
   criarObra, posicoes, totaisDaObra, pendentes, extrato, apropriar, problemasDoRateio,
   avaliarPedidoCV, avaliarCompraCA, itemPorCodigo, folhas, metaDoItem, ehDescendente,
-  ROTULO_DOC, definirStatusDocumento, alternarVerbaInterna, ehVerbaInterna, definirDestinatarios, nomesDosAvisos,
+  ROTULO_DOC, definirStatusDocumento, sugerirVerbasInternas, alternarVerbaInterna, ehVerbaInterna, definirDestinatarios, nomesDosAvisos,
 } from './domain/obra.js';
 import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
 import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 import { REGRAS } from './domain/regras.js';
 
-const VERSAO = 'v0.2 · fase 1';
+const VERSAO = 'v0.2.1 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -191,6 +191,8 @@ function viewConferencia() {
       </table></div>
     </div>
 
+    ${sugerirVerbasInternas(p.itens).length ? `<div class="card"><h2>Verbas internas</h2>
+      <p>Vão aparecer <strong>fora da meta de compras</strong>, à parte, por serem vendidas sem BDI: ${sugerirVerbasInternas(p.itens).map((c) => { const i = p.itens.find((x) => x.codigo === c); return `<strong>${esc(c)} ${esc(i.descricao)}</strong> (${brl(i.custo)})`; }).join(', ')}. Dá para trazer de volta para a meta de compras depois, com um clique.</p></div>` : ''}
     ${r.avisos.length ? `<div class="card"><h2>Pontos para olhar na planilha (${r.avisos.length})</h2>
       <p class="mudo peq">Não impedem a importação. Estão aqui porque mudam meta, saldo ou BDI e merecem uma olhada do Pietro.</p>
       <ul class="avisos">${Object.entries(avisosAgrupados).map(([t, as]) => as.map((a) =>
@@ -505,7 +507,7 @@ function gavetaAvisos(obraId) {
     <header><div><div class="mudo peq">${esc(obra.nome)}</div><h2>Quem recebe os avisos</h2>
       <div class="mudo peq">Quando um item passa da meta (pedido CV ou compra CA já feita).</div></div><button class="fechar" aria-label="Fechar">×</button></header>
     <div class="corpo">
-      <p class="mudo peq">Começa com Pietro e Anderson, como ele pediu. Inclua mais pessoas pelo e-mail da empresa. <strong>Nesta fase os avisos ainda não são enviados</strong>: o envio por e-mail e WhatsApp entra com o servidor, na fase 2. A lista já fica pronta.</p>
+      <p class="mudo peq">Começa com Marcelo e Mariana (os mais importantes no processo, segundo o Pietro), Pietro e Anderson. Preencha os e-mails da empresa; eles ficam só neste navegador. Dá para incluir mais pessoas. <strong>Nesta fase os avisos ainda não são enviados</strong>: o envio por e-mail e WhatsApp entra com o servidor, na fase 2. A lista já fica pronta.</p>
       <div id="dests"></div>
       <button class="btn-txt" id="maisDest">+ incluir pessoa</button>
       <div id="erroDest"></div>

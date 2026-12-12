@@ -20,7 +20,9 @@ export const REGRAS = {
   toleranciaTrava: 0.05,
 
   autorizadores: ['Anderson', 'Pietro'],
-  // Quem é avisado quando um item passa da meta (CV ou CA). Pietro (12/12): inicialmente só ele e o
-  // Anderson; dá para incluir mais gente por e-mail da empresa, por obra. O envio real é da fase 2.
-  destinatariosPadrao: [{ nome: 'Pietro', email: '' }, { nome: 'Anderson', email: '' }],
+  // Quem é avisado quando um item passa da meta (CV ou CA). Pietro (12/12): o mais importante é
+  // avisar Marcelo e Mariana; Anderson também, com menos peso no processo deles. Mais gente pode
+  // entrar por e-mail da empresa, por obra. Os e-mails NÃO ficam aqui (repositório público):
+  // são cadastrados na tela (🔔) e ficam só no navegador. O envio real é da fase 2.
+  destinatariosPadrao: [{ nome: 'Marcelo', email: '' }, { nome: 'Mariana', email: '' }, { nome: 'Pietro', email: '' }, { nome: 'Anderson', email: '' }],
 };
