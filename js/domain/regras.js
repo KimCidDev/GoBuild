@@ -9,12 +9,15 @@ export const REGRAS = {
   // Pendência: "avisar perto do limite". Consumo ≥ 90% da meta = aviso.
   pertoDoLimite: 0.90,
 
-  // Trava do CV: dois limites. CONFIRMADO pelo Pietro em 11/12:
-  //   passar da META         → o pedido segue, mas a diretoria é avisada ("alerta para todos")
-  //   passar do CUSTO CHEIO  → trava; precisa de autorização (Anderson ou Pietro)
-  // Compra CA nunca trava: registra, sinaliza o desvio e também avisa a diretoria.
-  limiteAlerta: 'meta',
-  limiteAutorizacao: 'custo',
+  // Trava do CV (Pietro, 11/12): o ideal é travar NA META. No começo do uso, uma tolerância
+  // pequena acima da meta serve de "buffer de sinalização" antes de travar.
+  //   até a meta                      → segue
+  //   da meta até meta + tolerância   → segue, e a diretoria é avisada
+  //   acima de meta + tolerância      → trava; precisa de autorização (Anderson ou Pietro)
+  // A trava nunca fica acima do custo cheio. Tolerância 0 = trava exatamente na meta.
+  // Compra CA nunca trava: registra, sinaliza o desvio e avisa a diretoria.
+  // Pendência: o tamanho da tolerância (5% é chute) e quando zerar.
+  toleranciaTrava: 0.05,
 
   autorizadores: ['Anderson', 'Pietro'],
   // Quem é avisado quando um item passa da meta (CV ou CA). Pendência: só diretoria ou também a equipe?

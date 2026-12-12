@@ -7,8 +7,9 @@ import {
 import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
 import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
+import { REGRAS } from './domain/regras.js';
 
-const VERSAO = 'v0.1.2 · fase 1';
+const VERSAO = 'v0.1.3 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -417,7 +418,7 @@ function gavetaItem(obraId, codigo) {
         <dt>Linha no Excel</dt><dd>ORÇAMENTO, linha ${item.linha}</dd>
       </dl>
       <div class="simula">
-        <h3>Simular um pedido neste item <span class="provisorio">regra confirmada 11/12</span></h3>
+        <h3>Simular um pedido neste item <span class="provisorio">trava na meta + ${pct(REGRAS.toleranciaTrava)} · tolerância provisória</span></h3>
         <div style="display:flex;gap:8px;align-items:center"><span>R$</span><input type="text" id="simValor" placeholder="0,00" inputmode="decimal" style="width:140px"><span class="mudo peq">não grava nada</span></div>
         <div class="res" id="simRes"></div>
       </div>
@@ -438,8 +439,8 @@ function gavetaItem(obraId, codigo) {
     const ca = avaliarCompraCA(p, v);
     const txtCV = {
       ok: 'Cabe na meta. Segue para a fila normal de aprovação.',
-      alerta: `Passa da meta, mas fica dentro do custo cheio. Segue, e ${cv.avisar.join(' e ')} são avisados.`,
-      autorizacao: `Passa do custo cheio. Trava: só libera com autorização de ${cv.precisaAutorizacaoDe.join(' ou ')}.`,
+      alerta: `Passa da meta, mas fica dentro da tolerância (trava em ${brl(cv.limiteTrava)}). Segue, e ${cv.avisar.join(' e ')} são avisados.`,
+      autorizacao: `Passa de ${brl(cv.limiteTrava)} (meta + tolerância de ${pct(REGRAS.toleranciaTrava)}). Trava: só libera com autorização de ${cv.precisaAutorizacaoDe.join(' ou ')}.`,
     }[cv.nivel];
     res.innerHTML = `
       <div style="margin-bottom:6px"><strong>Pedido via Suprimentos (CV):</strong> ${pill(cv.nivel, { ok: 'Ok', alerta: 'Alerta', autorizacao: 'Precisa de autorização' }[cv.nivel])}</div>

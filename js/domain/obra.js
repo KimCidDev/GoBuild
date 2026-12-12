@@ -177,14 +177,20 @@ export function extrato(obra, codigo) {
   return linhas;
 }
 
-// Pedido via Suprimentos (CV): dois limites. Não grava nada; só avalia.
-export function avaliarPedidoCV(pos, valor) {
+// Pedido via Suprimentos (CV). Não grava nada; só avalia.
+export function limiteDeTrava(pos, tolerancia = REGRAS.toleranciaTrava) {
+  return Math.min(pos.custo, Math.round(pos.meta * (1 + tolerancia)));
+}
+
+export function avaliarPedidoCV(pos, valor, tolerancia = REGRAS.toleranciaTrava) {
   const depois = pos.consumido + valor;
+  const trava = limiteDeTrava(pos, tolerancia);
   let nivel = 'ok';
-  if (depois > pos.custo) nivel = 'autorizacao';
+  if (depois > trava) nivel = 'autorizacao';
   else if (depois > pos.meta) nivel = 'alerta';
   return {
     nivel,
+    limiteTrava: trava,
     saldoAntes: pos.saldo,
     saldoDepois: pos.meta - depois,
     saldoCustoDepois: pos.custo - depois,

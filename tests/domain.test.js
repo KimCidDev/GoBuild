@@ -64,16 +64,22 @@ test('saldo: meta 5.000, realizado 2.000, comprometido 1.500 → saldo 1.500; pe
   assert.throws(() => realizarPedido(obra, 'p1'), /já é realizado/);
 });
 
-test('CV com dois limites: até a meta ok, acima da meta alerta, acima do custo cheio pede autorização', () => {
+test('CV: trava na meta + tolerância; entre a meta e a trava só avisa a diretoria', () => {
   const obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura() });
   const p = posicoes(obra).get('14.2.3'); // meta 280, custo 350
-  assert.equal(avaliarPedidoCV(p, R(280)).nivel, 'ok');
-  assert.equal(avaliarPedidoCV(p, R(300)).nivel, 'alerta');
-  const r = avaliarPedidoCV(p, R(351));
-  assert.equal(r.nivel, 'autorizacao');
-  assert.deepEqual(r.precisaAutorizacaoDe, ['Anderson', 'Pietro']);
-  assert.deepEqual(avaliarPedidoCV(p, R(300)).avisar, ['Anderson', 'Pietro'], 'passou da meta: diretoria avisada');
-  assert.deepEqual(avaliarPedidoCV(p, R(280)).avisar, []);
+  // tolerância de 5%: trava em 294
+  assert.equal(avaliarPedidoCV(p, R(280), 0.05).nivel, 'ok');
+  const alerta = avaliarPedidoCV(p, R(290), 0.05);
+  assert.equal(alerta.nivel, 'alerta');
+  assert.deepEqual(alerta.avisar, ['Anderson', 'Pietro']);
+  const trava = avaliarPedidoCV(p, R(295), 0.05);
+  assert.equal(trava.nivel, 'autorizacao');
+  assert.equal(trava.limiteTrava, R(294));
+  assert.deepEqual(trava.precisaAutorizacaoDe, ['Anderson', 'Pietro']);
+  // tolerância zero = trava exatamente na meta (o ideal do Pietro)
+  assert.equal(avaliarPedidoCV(p, R(281), 0).nivel, 'autorizacao');
+  // a trava nunca passa do custo cheio
+  assert.equal(avaliarPedidoCV(p, R(351), 0.5).limiteTrava, R(350));
 });
 
 test('CA nunca trava, só sinaliza o desvio', () => {
