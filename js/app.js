@@ -443,7 +443,7 @@ function gavetaItem(obraId, codigo) {
     }[cv.nivel];
     res.innerHTML = `
       <div style="margin-bottom:6px"><strong>Pedido via Suprimentos (CV):</strong> ${pill(cv.nivel, { ok: 'Ok', alerta: 'Alerta', autorizacao: 'Precisa de autorização' }[cv.nivel])}</div>
-      <div class="peq">${txtCV} Saldo: ${brl(cv.saldoAntes)} → <strong class="${cv.saldoDepois < 0 ? 'neg' : ''}">${brl(cv.saldoDepois)}</strong></div>
+      <div class="peq">${txtCV} Saldo: <span class="nw">${brl(cv.saldoAntes)}</span> → <strong class="nw ${cv.saldoDepois < 0 ? 'neg' : ''}">${brl(cv.saldoDepois)}</strong></div>
       <div class="peq mudo" style="margin-top:6px"><strong>Se for compra já feita (CA):</strong> entra sem travar${ca.avisar.length ? `, marcada como "${ROTULO_STATUS[ca.desvio].toLowerCase()}", e ${ca.avisar.join(' e ')} são avisados.` : '.'}</div>`;
   });
   g.querySelectorAll('[data-corrigir]').forEach((b) => b.addEventListener('click', () => gavetaApropriar(obraId, b.dataset.corrigir)));
@@ -525,7 +525,7 @@ function gavetaApropriar(obraId, lancId) {
       if (!it.folha) { el.innerHTML = '<span class="neg">É um grupo: escolha um item dentro dele.</span>'; return; }
       const jaAqui = l.aplicacoes.filter((a) => a.codigo === x.codigo).reduce((a, b) => a + b.valor, 0);
       const depois = p.saldo + jaAqui - (Number.isFinite(x.valor) ? x.valor : 0);
-      el.innerHTML = `Saldo de ${esc(x.codigo)}: ${brl(p.saldo)} → <strong class="${depois < 0 ? 'neg' : ''}">${brl(depois)}</strong>`;
+      el.innerHTML = `Saldo de ${esc(x.codigo)}: <span class="nw">${brl(p.saldo)}</span> → <strong class="nw ${depois < 0 ? 'neg' : ''}">${brl(depois)}</strong>`;
     });
   };
 
