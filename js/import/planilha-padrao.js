@@ -10,7 +10,7 @@
 import { paraCentavos } from '../domain/dinheiro.js';
 import { REGRAS } from '../domain/regras.js';
 import { sugerirAplicacoes } from '../domain/sugestoes.js';
-import { TIPO } from '../domain/obra.js';
+import { TIPO, naturezaDoItem } from '../domain/obra.js';
 
 const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const ehErro = (v) => v && typeof v === 'object' && 'erro' in v;
@@ -71,6 +71,17 @@ function mapearColunas(aba, cab) {
   [col.unitMat, col.custoMat, col.vendaMat] = mat;
   [col.custo, col.venda] = tot;
   return col;
+}
+
+// Modelo novo: "OBRA: <nome>" no cabeçalho.
+function acharNomeObra(aba, ateLinha) {
+  for (let l = 0; l < ateLinha; l++) {
+    for (const v of aba.grid[l] || []) {
+      const t = String(v ?? '');
+      if (/^obra\s*:/i.test(t.trim())) { const n = t.split(':').slice(1).join(':').trim(); if (n) return n; }
+    }
+  }
+  return '';
 }
 
 function acharEndereco(aba, ateLinha) {
@@ -148,6 +159,8 @@ export function importarOrcamento(aba) {
       custoMO: b.custoMO, custoMat: b.custoMat, custo: b.custo, vendaMO: b.vendaMO, vendaMat: b.vendaMat, venda: b.venda, _digitado: b.digitado };
   });
 
+  for (const it of itens) if (it.folha) it.natureza = naturezaDoItem(itens, it);
+
   // Avisos de conteúdo (não bloqueiam; vão para a conferência)
   const fs = itens.filter((i) => i.folha);
   const razoes = fs.filter((f) => f.custo > 0).map((f) => Math.round((f.venda / f.custo) * 100) / 100);
@@ -184,7 +197,7 @@ export function importarOrcamento(aba) {
   };
   for (const g of itens) if (!g.folha) delete g.totalPlanilha;
 
-  return { itens, conferencia, avisos, erros, endereco: acharEndereco(aba, cab.l) };
+  return { itens, conferencia, avisos, erros, endereco: acharEndereco(aba, cab.l), nomeObra: acharNomeObra(aba, cab.l) };
 }
 
 function rotuloColuna(k) {
@@ -313,7 +326,7 @@ export function importarPlanilhaPadrao(pasta) {
   const soma = (arr) => arr.reduce((a, l) => a + l.valor, 0);
   const semDocumento = notas.lancamentos.filter((l) => !l.documento);
 
-  const nomeSugerido = orc.endereco || String(pasta.nomeArquivo || 'Obra').replace(/\.[^.]+$/, '');
+  const nomeSugerido = orc.nomeObra || orc.endereco || String(pasta.nomeArquivo || 'Obra').replace(/\.[^.]+$/, '');
   return {
     erros: orc.erros,
     avisos,

@@ -4,6 +4,19 @@ Sistema interno da Go! Build Engenharia: o orçamento aprovado em Excel vira, nu
 
 O Excel continua sendo a ferramenta de orçamento. O sistema só **importa** a planilha e nunca a substitui.
 
+## Estrutura do app (v0.3)
+
+Menu lateral por módulos, inspirado nos sistemas de gestão de obras do mercado, com visão por equipe ("Ver como": diretoria, suprimentos, financeiro, engenharia):
+
+- **Visão geral:** painel com os blocos de cada equipe.
+- **Planejamento:** orçamento (consulta), curva ABC, cronograma (próxima fase).
+- **Engenharia:** previsto × realizado, medições (fase 3), diário de obra (opcional).
+- **Suprimentos:** pedidos e recebimento (fase 2), compras lançadas, para apropriar, fornecedores, estoque (a definir).
+- **Financeiro:** documentos das notas, conciliação (fase 2), vencimentos e caixinha (fase 2).
+- **Configurações:** avisos, regras da obra, verbas internas.
+
+Módulos de fases futuras abrem uma página com o que vai ter e do que dependem; nenhum dado é inventado.
+
 ## Fase 1 (esta versão)
 
 - **Importação da planilha padrão.** Lê a aba ORÇAMENTO (cabeçalho achado pelo texto, códigos hierárquicos, M.O. × material, custo sem BDI, venda com BDI), o percentual da meta (METAS X REALIZADO) e as notas já lançadas (NOTAS).

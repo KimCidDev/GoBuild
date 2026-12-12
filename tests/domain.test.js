@@ -164,3 +164,28 @@ test('item vendido sem BDI já nasce como verba interna (comercial separado por 
   assert.deepEqual(obra.verbasInternas, ['1.6']);
   assert.equal(totaisDaObra(obra).internas.orcado, R(1000));
 });
+
+test('natureza do item: pelo nome, pelo grupo e pelas colunas de valor', async () => {
+  const { naturezaDoItem } = await import('../js/domain/obra.js');
+  const itens = [
+    { codigo: '4', descricao: 'ESTRUTURA', folha: false, nivel: 1 },
+    { codigo: '4.1', descricao: 'MATERIAL METÁLICO', folha: false, nivel: 2 },
+    { codigo: '4.1.1', descricao: 'Estrutura da fachada', folha: true, nivel: 3, custoMO: 0, custoMat: 0 },
+    { codigo: '4.2', descricao: 'MÃO DE OBRA METÁLICO', folha: false, nivel: 2 },
+    { codigo: '4.2.1', descricao: 'Estrutura da fachada', folha: true, nivel: 3, custoMO: 0, custoMat: 0 },
+    { codigo: '4.3', descricao: 'Mão de obra de solda', folha: true, nivel: 2, custoMO: 0, custoMat: 0 },
+    { codigo: '4.4', descricao: 'Portão', folha: true, nivel: 2, custoMO: 100, custoMat: 200 },
+  ];
+  const n = (c) => naturezaDoItem(itens, itens.find((i) => i.codigo === c));
+  assert.equal(n('4.1.1'), 'material');
+  assert.equal(n('4.2.1'), 'mao-de-obra');
+  assert.equal(n('4.3'), 'mao-de-obra');
+  assert.equal(n('4.4'), 'misto');
+});
+
+test('curva ABC: A até 80% do custo, B até 95%, C o resto', async () => {
+  const { curvaABC } = await import('../js/domain/obra.js');
+  const itens = [{ codigo: '1', descricao: 'G', folha: false }, ...[700, 150, 100, 50].map((c, i) => ({ codigo: `1.${i + 1}`, descricao: `I${i}`, folha: true, custo: c, venda: c * 2 }))];
+  const obra = criarObra({ nome: 'X', itens, verbasInternas: [] });
+  assert.deepEqual(curvaABC(obra).map((l) => l.classe), ['A', 'A', 'B', 'C']);
+});

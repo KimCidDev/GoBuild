@@ -3,14 +3,14 @@ import { importarPlanilhaPadrao, MOTIVOS } from './import/planilha-padrao.js';
 import {
   criarObra, posicoes, totaisDaObra, pendentes, extrato, apropriar, problemasDoRateio,
   avaliarPedidoCV, avaliarCompraCA, itemPorCodigo, folhas, metaDoItem, ehDescendente,
-  ROTULO_DOC, DICA_DOC, definirStatusDocumento, sugerirVerbasInternas, alternarVerbaInterna, ehVerbaInterna, definirDestinatarios, nomesDosAvisos,
+  ROTULO_DOC, DICA_DOC, definirStatusDocumento, ROTULO_NATUREZA, curvaABC, sugerirVerbasInternas, alternarVerbaInterna, ehVerbaInterna, definirDestinatarios, nomesDosAvisos,
 } from './domain/obra.js';
-import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
+import { sugerirAplicacoes, sugerirPorHistorico, chaveFornecedor } from './domain/sugestoes.js';
 import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 import { REGRAS } from './domain/regras.js';
 
-const VERSAO = 'v0.2.2 · fase 1';
+const VERSAO = 'v0.3 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -52,11 +52,11 @@ render();
 
 function render() {
   fecharGaveta();
-  const rota = location.hash.split('/').slice(0, 3).join('/');
+  const rota = location.hash.split('/').slice(0, 4).join('/');
   if (rota !== rotaAnterior) { window.scrollTo(0, 0); rotaAnterior = rota; }
   const partes = location.hash.replace(/^#\/?/, '').split('/');
   if (partes[0] === 'conferencia') return estado.importacao ? viewConferencia() : ir('#/');
-  if (partes[0] === 'obra' && partes[1]) return viewObra(decodeURIComponent(partes[1]), partes[2] || 'metas');
+  if (partes[0] === 'obra' && partes[1]) return viewObra(decodeURIComponent(partes[1]), partes[2] || 'visao');
   return viewInicio();
 }
 
@@ -229,50 +229,282 @@ function viewConferencia() {
 
 // ---------- obra ----------
 
-function viewObra(id, aba) {
+// ---------- obra: estrutura de app por módulos ----------
+
+const EQUIPES = {
+  diretoria: 'Diretoria (tudo)',
+  suprimentos: 'Suprimentos',
+  financeiro: 'Financeiro',
+  engenharia: 'Engenharia',
+};
+const MODULOS = [
+  { grupo: 'Visão geral', equipes: ['diretoria', 'suprimentos', 'financeiro', 'engenharia'], itens: [
+    { id: 'visao', rotulo: 'Painel' },
+  ] },
+  { grupo: 'Planejamento', equipes: ['diretoria', 'engenharia', 'suprimentos'], itens: [
+    { id: 'orcamento', rotulo: 'Orçamento' },
+    { id: 'abc', rotulo: 'Curva ABC' },
+    { id: 'cronograma', rotulo: 'Cronograma', fase: '1.x' },
+  ] },
+  { grupo: 'Engenharia', equipes: ['diretoria', 'engenharia'], itens: [
+    { id: 'metas', rotulo: 'Previsto × realizado' },
+    { id: 'medicoes', rotulo: 'Medições', fase: '3' },
+    { id: 'diario', rotulo: 'Diário de obra', fase: 'opcional' },
+  ] },
+  { grupo: 'Suprimentos', equipes: ['diretoria', 'suprimentos'], itens: [
+    { id: 'pedidos', rotulo: 'Pedidos e recebimento', fase: '2' },
+    { id: 'lancamentos', rotulo: 'Compras lançadas' },
+    { id: 'apropriar', rotulo: 'Para apropriar', contador: true },
+    { id: 'fornecedores', rotulo: 'Fornecedores' },
+    { id: 'estoque', rotulo: 'Estoque', fase: 'a definir' },
+  ] },
+  { grupo: 'Financeiro', equipes: ['diretoria', 'financeiro'], itens: [
+    { id: 'documentos', rotulo: 'Documentos das notas' },
+    { id: 'conciliacao', rotulo: 'Conciliação', fase: '2' },
+    { id: 'vencimentos', rotulo: 'Vencimentos e caixinha', fase: '2' },
+  ] },
+  { grupo: 'Configurações', equipes: ['diretoria'], itens: [
+    { id: 'config', rotulo: 'Avisos e regras' },
+  ] },
+];
+
+const EM_BREVE = {
+  cronograma: { fase: 'Fase 1.x', texto: 'Previsto × executado no tempo, a partir da aba CRONOGRAMA da planilha.', itens: ['Ler o cronograma da proposta junto com o orçamento', 'Marcar o avanço de cada etapa (percentual executado)', 'Cruzar o avanço físico com o gasto: etapa 50% executada e 90% gasta acende alerta'], depende: 'Confirmar se a aba CRONOGRAMA é atualizada durante a obra.' },
+  medicoes: { fase: 'Fase 3', texto: 'Contratos de mão de obra de terceiros com parcelas por medição.', itens: ['Contrato com escopo puxado dos itens de mão de obra do orçamento', 'A equipe pede a liberação da parcela; o Anderson aprova', 'A medição aprovada vira o documento válido do pagamento (hoje é recibo ou nada)'], depende: 'Servidor, login e o modelo de contrato da Go!.' },
+  diario: { fase: 'Opcional', texto: 'Registro do dia na obra: fotos, texto livre, clima.', itens: ['Só foto e texto, sem formulário', 'Nunca obrigatório: registro com cara de fiscalização a obra contorna (lição do BK)'], depende: 'Decisão do Pietro se vale a pena.' },
+  pedidos: { fase: 'Fase 2', texto: 'Pedidos CV e recebimento de material, lançados pelo responsável na obra.', itens: ['Pedido pelo WhatsApp, com a IA lendo a foto do orçamento', 'Fila de aprovação com o tempo de espera; trava só acima de meta + tolerância', 'Recebimento: foto ou "chegou" confirma o material no canteiro', 'O pedido aprovado aparece aqui como comprometido'], depende: 'Servidor e número de WhatsApp da Go! na API oficial da Meta.' },
+  estoque: { fase: 'A definir', texto: 'Controle de material que sobra de uma obra e vai para outra.', itens: ['Entrada pelo recebimento na obra', 'Transferência entre obras com o custo indo junto'], depende: 'O Pietro definir se é estoque de verdade ou só registro do que entrou.' },
+  conciliacao: { fase: 'Fase 2', texto: 'Casar lançamento da obra, NF e pagamento num registro só.', itens: ['Ler a planilha financeira do Google Drive ou o Conta Azul pela API', 'Casamento automático por valor, número da NF e fornecedor', 'O que não casa vira pendência para o Marcelo', 'Substitui a coluna "ESTÁ NA PLANILHA DE METAS?" feita à mão'], depende: 'Servidor e autorização de acesso ao financeiro.' },
+  vencimentos: { fase: 'Fase 2', texto: 'Boletos, caixinha e cartão de emergência registrados na compra CA.', itens: ['Vencimento do boleto vindo do lançamento', 'Saldo da caixinha com aviso perto do limite', 'Cartão de emergência com autorização acima do limite'], depende: 'Limites de caixinha e cartão definidos pelo Pietro.' },
+};
+
+function lerEquipe() {
+  try { return localStorage.getItem('gobuild:equipe') || 'diretoria'; } catch { return 'diretoria'; }
+}
+function gravarEquipe(e) {
+  try { localStorage.setItem('gobuild:equipe', e); } catch { /* ignora */ }
+}
+function moduloVisivel(id, equipe) {
+  return MODULOS.some((g) => g.equipes.includes(equipe) && g.itens.some((i) => i.id === id));
+}
+
+function viewObra(id, modulo) {
   const obra = store.obter(id);
   if (!obra) { app.innerHTML = '<div class="vazio">Obra não encontrada neste navegador. <a href="#/">Voltar</a></div>'; return; }
+  const equipe = lerEquipe();
+  if (!moduloVisivel(modulo, equipe)) modulo = 'visao';
   const ps = posicoes(obra);
   const t = totaisDaObra(obra);
-  const nPend = t.nPendentes;
   const base = `#/obra/${encodeURIComponent(obra.id)}`;
+  const atual = MODULOS.flatMap((g) => g.itens).find((i) => i.id === modulo);
 
   app.innerHTML = `
-    <div style="display:flex;gap:12px;align-items:flex-start">
-      <div><h1>${esc(obra.nome)}</h1>
-        <div class="mudo">${esc(obra.endereco || '')} · meta = custo −${pct(obra.metaPct)} (desta obra) · ${esc(obra.origem?.arquivo || '')}, importada ${dataBR(obra.criadaEm)}</div></div>
-      <div style="margin-left:auto;display:flex;gap:6px;align-items:center"><button class="btn" id="btnAvisos" title="Quem recebe os avisos quando um item passa da meta">🔔 Avisos: ${esc(nomesDosAvisos(obra).join(', '))}</button><button class="btn btn-txt btn-perigo" id="excluir">Excluir obra</button></div>
-    </div>
-    <div class="kpis">
-      <div class="kpi"><div class="r">Meta de compras</div><div class="v">${brl(t.meta)}</div><div class="d">custo cheio ${brl(t.custo)}${t.internas.n ? ` · verbas internas à parte` : ''}</div></div>
-      <div class="kpi"><div class="r">Comprometido</div><div class="v">${brl(t.comprometido)}</div><div class="d">pedidos CV aprovados (fase 2)</div></div>
-      <div class="kpi"><div class="r">Realizado</div><div class="v">${brl(t.realizado)}</div><div class="d">${obra.lancamentos.length - nPend} lançamentos com item</div></div>
-      <div class="kpi"><div class="r">Saldo</div><div class="v ${t.saldo < 0 ? 'neg' : ''}">${brl(t.saldo)}</div><div class="d">meta − realizado − comprometido</div></div>
-      <div class="kpi ${nPend ? 'alerta' : ''}" id="kpiPend"><div class="r">Para apropriar</div><div class="v">${brl(t.pendente)}</div><div class="d">${nPend} notas sem item do orçamento</div></div>
-    </div>
-    <div class="docs"><span class="r">Documento das notas</span>
-      ${['nf', 'provisorio', 'sem-documento'].map((k) => `<button data-doc="${k}" title="${esc(DICA_DOC[k])}"><span class="dot ${k}"></span>${ROTULO_DOC[k]}: <strong>${t.porDocumento[k].n}</strong> · ${brl(t.porDocumento[k].valor)}</button>`).join('')}
-      <span class="mudo peq">Quem confere: ${esc(REGRAS.conferenteDocumentos)}${moSemDoc(obra).n ? ` · ${brl(moSemDoc(obra).valor)} sem documento estão em itens de mão de obra: ali o documento válido será o contrato com medição (fase 3)` : ''}</span>
-    </div>
-    <nav class="abas">
-      <a href="${base}/metas" class="${aba === 'metas' ? 'ativa' : ''}">Metas × realizado</a>
-      <a href="${base}/apropriar" class="${aba === 'apropriar' ? 'ativa' : ''}">Para apropriar${nPend ? `<span class="cont">${nPend}</span>` : ''}</a>
-      <a href="${base}/lancamentos" class="${aba === 'lancamentos' ? 'ativa' : ''}">Lançamentos</a>
-    </nav>
-    <section id="aba"></section>`;
+    <div class="shell">
+      <aside class="menu">
+        <div class="menu-obra"><div class="peq mudo">Obra</div><strong>${esc(obra.nome)}</strong></div>
+        <label class="menu-equipe peq">Ver como
+          <select id="selEquipe">${Object.entries(EQUIPES).map(([k, r]) => `<option value="${k}" ${k === equipe ? 'selected' : ''}>${r}</option>`).join('')}</select>
+        </label>
+        ${MODULOS.filter((g) => g.equipes.includes(equipe)).map((g) => `
+          <div class="menu-grupo">${esc(g.grupo)}</div>
+          ${g.itens.map((i) => `<a href="${base}/${i.id}" class="menu-item ${i.id === modulo ? 'ativo' : ''} ${i.fase ? 'futuro' : ''}">
+            <span>${esc(i.rotulo)}</span>
+            ${i.contador && t.nPendentes ? `<span class="cont">${t.nPendentes}</span>` : ''}
+            ${i.fase ? `<span class="fase">${esc(/^\d/.test(i.fase) ? `fase ${i.fase}` : i.fase)}</span>` : ''}</a>`).join('')}`).join('')}
+        <a href="#/" class="menu-item menu-voltar">← Todas as obras</a>
+      </aside>
+      <section class="conteudo">
+        <div class="cab-modulo"><div class="mudo peq">${esc(obra.nome)} · meta = custo −${pct(obra.metaPct)}</div><h1>${esc(atual?.rotulo || 'Painel')}</h1></div>
+        <div id="modulo"></div>
+      </section>
+    </div>`;
 
-  document.getElementById('kpiPend').onclick = () => nPend && ir(`${base}/apropriar`);
-  document.getElementById('btnAvisos').onclick = () => gavetaAvisos(obra.id);
-  app.querySelectorAll('[data-doc]').forEach((b) => b.addEventListener('click', () => { estado.filtroDoc = b.dataset.doc; estado.buscaLanc = ''; ir(`${base}/lancamentos`); }));
-  document.getElementById('excluir').onclick = () => {
-    if (confirm(`Excluir "${obra.nome}" deste navegador? As apropriações feitas aqui se perdem. O Excel não é afetado.`)) {
-      store.excluir(obra.id); ir('#/');
-    }
+  document.getElementById('selEquipe').onchange = (e) => { gravarEquipe(e.target.value); render(); };
+  const alvo = document.getElementById('modulo');
+  const mods = {
+    visao: () => modVisao(alvo, obra, ps, t, equipe, base),
+    orcamento: () => modOrcamento(alvo, obra, ps),
+    abc: () => modABC(alvo, obra, ps),
+    metas: () => abaMetas(alvo, obra, ps),
+    lancamentos: () => abaLancamentos(alvo, obra),
+    apropriar: () => abaApropriar(alvo, obra, ps),
+    fornecedores: () => modFornecedores(alvo, obra, base),
+    documentos: () => modDocumentos(alvo, obra, t),
+    config: () => modConfig(alvo, obra),
   };
-  const alvo = document.getElementById('aba');
-  if (aba === 'apropriar') abaApropriar(alvo, obra, ps);
-  else if (aba === 'lancamentos') abaLancamentos(alvo, obra);
-  else abaMetas(alvo, obra, ps);
+  (mods[modulo] || (() => modEmBreve(alvo, modulo)))();
+}
+
+function faixaDocumentos(obra, t) {
+  return `<div class="docs"><span class="r">Documento das notas</span>
+    ${['nf', 'provisorio', 'sem-documento'].map((k) => `<button data-doc="${k}" title="${esc(DICA_DOC[k])}"><span class="dot ${k}"></span>${ROTULO_DOC[k]}: <strong>${t.porDocumento[k].n}</strong> · ${brl(t.porDocumento[k].valor)}</button>`).join('')}
+    <span class="mudo peq">Quem confere: ${esc(REGRAS.conferenteDocumentos)}${moSemDoc(obra).n ? ` · ${brl(moSemDoc(obra).valor)} sem documento estão em itens de mão de obra: ali o documento válido será o contrato com medição (fase 3)` : ''}</span>
+  </div>`;
+}
+function ligarFaixaDocumentos(raiz, base) {
+  raiz.querySelectorAll('[data-doc]').forEach((b) => b.addEventListener('click', () => { estado.filtroDoc = b.dataset.doc; estado.buscaLanc = ''; ir(`${base}/documentos`); }));
+}
+
+// ----- Painel (visão geral por equipe) -----
+function modVisao(alvo, obra, ps, t, equipe, base) {
+  const fs = folhas(obra).filter((f) => !ehVerbaInterna(obra, f.codigo));
+  const disciplinas = obra.itens.filter((i) => i.nivel === 1 && !i.folha);
+  const piores = disciplinas.map((d) => ({ d, p: ps.get(d.codigo) })).filter((x) => x.p.saldo < 0).sort((a, b) => a.p.saldo - b.p.saldo).slice(0, 5);
+  const cont = { estouro: 0, 'acima-meta': 0, perto: 0, ok: 0 };
+  for (const f of fs) cont[ps.get(f.codigo).status] += 1;
+  const forn = agruparFornecedores(obra).slice(0, 5);
+  const pend = pendentes(obra);
+  const comSugestao = pend.filter((l) => (l.sugestoes || []).length || sugerirPorHistorico(l.fornecedor, obra.lancamentos.filter((x) => x.id !== l.id)).length).length;
+  const ver = (e) => equipe === 'diretoria' || equipe === e;
+
+  alvo.innerHTML = `
+    ${ver('engenharia') ? `<h2 class="sec">Engenharia</h2>
+    <div class="kpis">
+      <div class="kpi"><div class="r">Meta de compras</div><div class="v">${brl(t.meta)}</div><div class="d">custo cheio ${brl(t.custo)}${t.internas.n ? ' · verbas internas à parte' : ''}</div></div>
+      <div class="kpi"><div class="r">Comprometido</div><div class="v">${brl(t.comprometido)}</div><div class="d">pedidos CV aprovados (fase 2)</div></div>
+      <div class="kpi"><div class="r">Realizado</div><div class="v">${brl(t.realizado)}</div><div class="d">${obra.lancamentos.length - t.nPendentes} lançamentos com item</div></div>
+      <div class="kpi"><div class="r">Saldo</div><div class="v ${t.saldo < 0 ? 'neg' : ''}">${brl(t.saldo)}</div><div class="d">meta − realizado − comprometido</div></div>
+      <div class="kpi"><div class="r">Itens</div><div class="v">${fs.length}</div><div class="d"><span class="neg">${cont.estouro} acima do custo</span> · ${cont['acima-meta']} acima da meta · ${cont.perto} perto</div></div>
+    </div>
+    ${piores.length ? `<div class="card"><h3>Disciplinas com saldo negativo</h3><div class="tabela-wrap"><table><tbody>
+      ${piores.map((x) => `<tr class="folha" data-ir="${base}/metas"><td class="cod">${esc(x.d.codigo)}</td><td>${esc(x.d.descricao)}</td><td>${barra(x.p)}</td><td class="num neg">${brl(x.p.saldo)}</td><td>${pill(x.p.status)}</td></tr>`).join('')}
+    </tbody></table></div></div>` : ''}` : ''}
+
+    ${ver('suprimentos') ? `<h2 class="sec">Suprimentos</h2>
+    <div class="grade-2">
+      <div class="card kpi-card ${pend.length ? 'alerta' : ''}" data-ir="${base}/apropriar"><div class="r">Para apropriar</div><div class="v">${brl(t.pendente)}</div>
+        <div class="d">${pend.length} notas sem item do orçamento · ${comSugestao} já com sugestão do sistema</div></div>
+      <div class="card"><h3>Maiores fornecedores da obra</h3><div class="tabela-wrap"><table><tbody>
+        ${forn.map((f) => `<tr><td>${esc(f.nome)}</td><td class="num mudo">${f.n} ${f.n === 1 ? 'nota' : 'notas'}</td><td class="num">${brl(f.total)}</td></tr>`).join('')}
+      </tbody></table></div><a class="peq" href="${base}/fornecedores">ver todos →</a></div>
+    </div>` : ''}
+
+    ${ver('financeiro') ? `<h2 class="sec">Financeiro</h2>${faixaDocumentos(obra, t)}` : ''}
+    <p class="mudo peq">Tempo real: hoje os dados vêm da importação da planilha. Com o servidor (fase 2), este painel passa a se atualizar sozinho com as compras lançadas na obra e as NFs do financeiro.</p>`;
+  alvo.querySelectorAll('[data-ir]').forEach((el) => el.addEventListener('click', () => ir(el.dataset.ir)));
+  ligarFaixaDocumentos(alvo, base);
+}
+
+// ----- Orçamento (leitura) -----
+function modOrcamento(alvo, obra, ps) {
+  const busca = semAcento(estado.buscaOrc || '');
+  const linhas = obra.itens.filter((i) => !busca || semAcento(`${i.codigo} ${i.descricao}`).includes(busca));
+  alvo.innerHTML = `
+    <p class="mudo">O orçamento como veio do Excel, só para consulta. Para mudar, altere a planilha e importe de novo.</p>
+    <div class="barra-ferr"><input type="search" id="buscaOrc" placeholder="Buscar código ou descrição" value="${esc(estado.buscaOrc || '')}" style="width:280px">
+      <span class="mudo peq">${folhas(obra).length} itens · custo ${brl(folhas(obra).reduce((a, i) => a + i.custo, 0))} · venda ${brl(folhas(obra).reduce((a, i) => a + i.venda, 0))}</span></div>
+    <div class="tabela-wrap"><table>
+      <thead><tr><th>Cód.</th><th>Descrição</th><th>Natureza</th><th class="num">Quant.</th><th class="num">M.O. (R$)</th><th class="num">Material (R$)</th><th class="num">Custo</th><th class="num">Meta</th><th class="num">Venda</th></tr></thead>
+      <tbody>${linhas.map((i) => {
+        const p = ps.get(i.codigo);
+        const recuo = `style="padding-left:${(i.nivel - 1) * 18 + 10}px"`;
+        if (!i.folha) return `<tr class="${i.nivel === 1 ? 'disc' : 'grupo'} sem-clique"><td class="cod">${esc(i.codigo)}</td><td class="desc" ${recuo}>${esc(i.descricao)}</td><td></td><td></td><td></td><td></td><td class="num">${numero(p.custo)}</td><td class="num">${numero(p.meta)}</td><td class="num">${numero(p.venda)}</td></tr>`;
+        return `<tr class="folha" data-item="${esc(i.codigo)}"><td class="cod">${esc(i.codigo)}</td><td class="desc" ${recuo}>${esc(i.descricao)}${ehVerbaInterna(obra, i.codigo) ? ' <span class="pill s-perto">verba interna</span>' : ''}</td>
+          <td>${i.natureza ? `<span class="nat nat-${i.natureza}">${ROTULO_NATUREZA[i.natureza]}</span>` : ''}</td>
+          <td class="num mudo">${i.quantidade != null ? `${i.quantidade.toLocaleString('pt-BR')} ${esc(i.unidade || '')}` : ''}</td>
+          <td class="num">${numero(i.custoMO)}</td><td class="num">${numero(i.custoMat)}</td><td class="num">${numero(i.custo)}</td><td class="num">${numero(p.meta)}</td><td class="num">${numero(i.venda)}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  const b = document.getElementById('buscaOrc');
+  b.addEventListener('input', () => { estado.buscaOrc = b.value; modOrcamento(alvo, obra, ps); const nb = document.getElementById('buscaOrc'); nb.focus(); nb.setSelectionRange(nb.value.length, nb.value.length); });
+  alvo.querySelectorAll('tr.folha[data-item]').forEach((tr) => tr.addEventListener('click', () => gavetaItem(obra.id, tr.dataset.item)));
+}
+
+// ----- Curva ABC -----
+function modABC(alvo, obra, ps) {
+  const linhas = curvaABC(obra);
+  const resumo = { A: { n: 0, v: 0 }, B: { n: 0, v: 0 }, C: { n: 0, v: 0 } };
+  for (const l of linhas) { resumo[l.classe].n += 1; resumo[l.classe].v += l.item.custo; }
+  const cor = { A: 's-acima-meta', B: 's-perto', C: 's-ok' };
+  alvo.innerHTML = `
+    <p class="mudo">Os itens que mais pesam no custo da obra. A classe A concentra 80% do custo em poucos itens: é onde negociar preço e acompanhar de perto rende mais.</p>
+    <div class="kpis abc">${['A', 'B', 'C'].map((c) => `<div class="kpi"><div class="r">Classe ${c}</div><div class="v">${resumo[c].n} itens</div><div class="d">${brl(resumo[c].v)} do custo</div></div>`).join('')}</div>
+    <div class="tabela-wrap"><table>
+      <thead><tr><th>Classe</th><th>Cód.</th><th>Descrição</th><th>Natureza</th><th class="num">Custo (R$)</th><th class="num">% da obra</th><th class="num">% acumulado</th><th class="num">Realizado</th><th>Situação</th></tr></thead>
+      <tbody>${linhas.map((l) => { const p = ps.get(l.item.codigo); return `<tr class="folha" data-item="${esc(l.item.codigo)}">
+        <td><span class="pill ${cor[l.classe]}">${l.classe}</span></td><td class="cod">${esc(l.item.codigo)}</td><td class="desc">${esc(l.item.descricao)}</td>
+        <td>${l.item.natureza ? `<span class="nat nat-${l.item.natureza}">${ROTULO_NATUREZA[l.item.natureza]}</span>` : ''}</td>
+        <td class="num">${numero(l.item.custo)}</td><td class="num">${pct(l.pct)}</td><td class="num mudo">${pct(l.pctAcum)}</td><td class="num">${numero(p.realizado)}</td><td>${pill(p.status)}</td></tr>`; }).join('')}</tbody>
+    </table></div>`;
+  alvo.querySelectorAll('tr.folha[data-item]').forEach((tr) => tr.addEventListener('click', () => gavetaItem(obra.id, tr.dataset.item)));
+}
+
+// ----- Fornecedores -----
+function agruparFornecedores(obra) {
+  const m = new Map();
+  for (const l of obra.lancamentos) {
+    const k = chaveFornecedor(l.fornecedor) || '(sem fornecedor)';
+    const f = m.get(k) || { chave: k, nomes: new Map(), n: 0, total: 0, semDoc: 0, itens: new Map() };
+    f.n += 1; f.total += l.valor;
+    if (l.statusDocumento !== 'nf') f.semDoc += l.valor;
+    f.nomes.set(l.fornecedor, (f.nomes.get(l.fornecedor) || 0) + 1);
+    for (const a of l.aplicacoes) f.itens.set(a.codigo, (f.itens.get(a.codigo) || 0) + a.valor);
+    m.set(k, f);
+  }
+  return [...m.values()].map((f) => ({
+    ...f,
+    nome: [...f.nomes.entries()].sort((a, b) => b[1] - a[1])[0][0].replace(/\s+\d+-\d+\s*$/, ''),
+    principais: [...f.itens.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c),
+  })).sort((a, b) => b.total - a.total);
+}
+
+function modFornecedores(alvo, obra, base) {
+  const busca = semAcento(estado.buscaForn || '');
+  const todos = agruparFornecedores(obra);
+  const total = todos.reduce((a, f) => a + f.total, 0) || 1;
+  const fs = todos.filter((f) => !busca || semAcento(f.nome).includes(busca));
+  alvo.innerHTML = `
+    <p class="mudo">Quem forneceu para esta obra, quanto e para quais itens. Com a leitura das NFs (fase 2), aqui entra o histórico de preço por produto.</p>
+    <div class="barra-ferr"><input type="search" id="buscaForn" placeholder="Buscar fornecedor" value="${esc(estado.buscaForn || '')}" style="width:260px"><span class="mudo peq">${todos.length} fornecedores</span></div>
+    <div class="tabela-wrap"><table>
+      <thead><tr><th>Fornecedor</th><th class="num">Notas</th><th class="num">Total (R$)</th><th class="num">% da obra</th><th class="num">Sem NF (R$)</th><th>Itens principais</th></tr></thead>
+      <tbody>${fs.map((f) => `<tr class="folha" data-forn="${esc(f.chave)}"><td>${esc(f.nome)}</td><td class="num">${f.n}</td><td class="num">${numero(f.total)}</td><td class="num mudo">${pct(f.total / total)}</td>
+        <td class="num ${f.semDoc ? 'neg' : 'mudo'}">${f.semDoc ? numero(f.semDoc) : '—'}</td><td class="mudo">${f.principais.map(esc).join(', ') || 'sem item'}</td></tr>`).join('')}</tbody>
+    </table></div>`;
+  const b = document.getElementById('buscaForn');
+  b.addEventListener('input', () => { estado.buscaForn = b.value; modFornecedores(alvo, obra, base); const nb = document.getElementById('buscaForn'); nb.focus(); nb.setSelectionRange(nb.value.length, nb.value.length); });
+  alvo.querySelectorAll('tr[data-forn]').forEach((tr) => tr.addEventListener('click', () => { estado.buscaLanc = tr.dataset.forn; estado.filtroDoc = 'todos'; ir(`${base}/lancamentos`); }));
+}
+
+// ----- Documentos (financeiro) -----
+function modDocumentos(alvo, obra, t) {
+  alvo.innerHTML = `${faixaDocumentos(obra, t)}<div id="listaDoc"></div>`;
+  alvo.querySelectorAll('[data-doc]').forEach((b) => b.addEventListener('click', () => { estado.filtroDoc = b.dataset.doc; abaLancamentos(document.getElementById('listaDoc'), obra); }));
+  abaLancamentos(document.getElementById('listaDoc'), obra);
+}
+
+// ----- Configurações -----
+function modConfig(alvo, obra) {
+  const ps = posicoes(obra);
+  alvo.innerHTML = `
+    <div class="grade-2">
+      <div class="card"><h2>Avisos</h2><p>Quem é avisado quando um item passa da meta: <strong>${esc(lista(nomesDosAvisos(obra)))}</strong>.</p>
+        <p class="mudo peq">Os e-mails ficam só neste navegador. O envio de verdade começa com o servidor (fase 2).</p><button class="btn" id="btnAvisos">Editar lista</button></div>
+      <div class="card"><h2>Regras desta obra</h2><dl class="dl">
+        <dt>Meta</dt><dd>custo −${pct(obra.metaPct)} (da planilha)</dd>
+        <dt>Trava do pedido CV</dt><dd>meta + ${pct(REGRAS.toleranciaTrava)} de tolerância</dd>
+        <dt>Perto da meta</dt><dd>a partir de ${pct(REGRAS.pertoDoLimite)} da meta</dd>
+        <dt>Autorizam acima da trava</dt><dd>${esc(lista(REGRAS.autorizadores))}</dd>
+        <dt>Confere documentos</dt><dd>${esc(REGRAS.conferenteDocumentos)}</dd></dl>
+        <p class="mudo peq">Mudanças de regra são feitas com o Kim, em <code>js/domain/regras.js</code>.</p></div>
+    </div>
+    ${blocoVerbasInternas(obra, ps) || '<div class="card mudo">Nenhum item marcado como verba interna.</div>'}
+    <div class="card linha-acoes" style="justify-content:space-between"><span class="mudo peq">Origem: ${esc(obra.origem?.arquivo || '')}, importada ${dataBR(obra.criadaEm)}</span>
+      <button class="btn btn-txt btn-perigo" id="excluir">Excluir obra deste navegador</button></div>`;
+  document.getElementById('btnAvisos').onclick = () => gavetaAvisos(obra.id);
+  alvo.querySelectorAll('[data-interna]').forEach((b) => b.addEventListener('click', () => { store.salvar(alternarVerbaInterna(store.obter(obra.id), b.dataset.interna)); render(); }));
+  document.getElementById('excluir').onclick = () => {
+    if (confirm(`Excluir "${obra.nome}" deste navegador? As apropriações feitas aqui se perdem. O Excel não é afetado.`)) { store.excluir(obra.id); ir('#/'); }
+  };
+}
+
+// ----- Módulos do roadmap -----
+function modEmBreve(alvo, id) {
+  const m = EM_BREVE[id];
+  if (!m) { alvo.innerHTML = '<div class="vazio">Módulo não encontrado.</div>'; return; }
+  alvo.innerHTML = `<div class="card embreve"><span class="fase grande">${esc(m.fase)}</span>
+    <p><strong>${esc(m.texto)}</strong></p>
+    <h3>O que vai ter aqui</h3><ul>${m.itens.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
+    <p class="mudo peq"><strong>Depende de:</strong> ${esc(m.depende)}</p></div>`;
 }
 
 function abaMetas(alvo, obra, ps) {

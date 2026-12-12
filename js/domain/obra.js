@@ -54,10 +54,47 @@ export function sugerirVerbasInternas(itens) {
   return itens.filter((f) => f.folha && f.custo > 0 && f.venda <= Math.round(f.custo * 1.01)).map((f) => f.codigo);
 }
 
+// ---------- Natureza do item: material, mão de obra ou misto ----------
+// O modelo novo de planilha separa cada disciplina em grupos "MATERIAL ..." e "MÃO DE OBRA ...".
+// Ordem: descrição do próprio item → grupo acima dele → colunas de valor (M.O. × material).
+const semAcentoN = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function naturezaPorTexto(t) {
+  const d = semAcentoN(t);
+  if (/^(mao de obra|mo |m\.o\.)/.test(d)) return 'mao-de-obra';
+  if (/^(material|materiais|fornecimento de material)/.test(d)) return 'material';
+  return null;
+}
+export function naturezaDoItem(itens, item) {
+  if (!item.folha) return null;
+  const propria = naturezaPorTexto(item.descricao);
+  if (propria) return propria;
+  const ancestrais = itens.filter((g) => !g.folha && ehDescendente(item.codigo, g.codigo)).sort((a, b) => b.nivel - a.nivel);
+  for (const g of ancestrais) { const n = naturezaPorTexto(g.descricao); if (n) return n; }
+  if (item.custoMO > 0 && item.custoMat > 0) return 'misto';
+  if (item.custoMat > 0) return 'material';
+  if (item.custoMO > 0) return 'mao-de-obra';
+  return null;
+}
+export const ROTULO_NATUREZA = { material: 'Material', 'mao-de-obra': 'Mão de obra', misto: 'Misto' };
+
+// Curva ABC: itens de compra ordenados pelo custo; A até 80% do total, B até 95%, C o resto.
+export function curvaABC(obra) {
+  const fs = obra.itens.filter((i) => i.folha && !(obra.verbasInternas || []).includes(i.codigo) && i.custo > 0)
+    .sort((a, b) => b.custo - a.custo);
+  const total = fs.reduce((a, i) => a + i.custo, 0) || 1;
+  let acc = 0;
+  return fs.map((i) => {
+    acc += i.custo;
+    const pctAcum = acc / total;
+    return { item: i, pct: i.custo / total, pctAcum, classe: pctAcum - i.custo / total < 0.8 ? 'A' : pctAcum - i.custo / total < 0.95 ? 'B' : 'C' };
+  });
+}
+
 // Obras gravadas por versões anteriores ganham os campos novos sem perder nada.
 export function normalizarObra(obra) {
   return {
     ...obra,
+    itens: obra.itens.map((i) => (i.folha && i.natureza === undefined ? { ...i, natureza: naturezaDoItem(obra.itens, i) } : i)),
     verbasInternas: obra.verbasInternas || sugerirVerbasInternas(obra.itens),
     avisos: obra.avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
     lancamentos: obra.lancamentos.map((l) => ({ ...l, statusDocumento: l.statusDocumento || classificarDocumento(l.documento) })),
