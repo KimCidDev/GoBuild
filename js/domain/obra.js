@@ -133,15 +133,34 @@ export function definirEscopo(obra, codigo, { entrada, status }, quem) {
 }
 
 // Curva ABC: itens de compra ordenados pelo custo; A até 80% do total, B até 95%, C o resto.
-export function curvaABC(obra) {
-  const fs = obra.itens.filter((i) => i.folha && !(obra.verbasInternas || []).includes(i.codigo) && i.custo > 0)
-    .sort((a, b) => b.custo - a.custo);
-  const total = fs.reduce((a, i) => a + i.custo, 0) || 1;
+// Curva ABC, conferida com a aba ABC da planilha da Go! (12/12):
+// - a planilha agrupa por DISCIPLINA e usa o VALOR FINAL DE MATERIAL (coluna N do ORÇAMENTO), porque o objetivo
+//   escrito nela é priorizar a negociação de materiais;
+// - classe pela % acumulada INCLUINDO o próprio item: até 80% = A, até 95% = B, o resto = C (células AQ8:AQ9);
+// - na planilha a ordenação é manual ("classificar do maior para o menor"); aqui ela é sempre automática.
+// Única diferença de regra: o primeiro (maior) é sempre A.
+// Também dá para ver por item e pelo valor total (M.O. + material), como o Pietro descreveu na reunião.
+export const ABC_LIMITES = { A: 0.8, B: 0.95 };
+export const ABC_VALOR = { material: (i) => i.vendaMat || 0, total: (i) => i.custo || 0 }; // total = custo do item (reunião)
+export function curvaABC(obra, { agrupar = 'item', valor = 'total' } = {}) {
+  const val = ABC_VALOR[valor] || ABC_VALOR.total;
+  const folhasValidas = obra.itens.filter((i) => i.folha && !(obra.verbasInternas || []).includes(i.codigo));
+  let linhas;
+  if (agrupar === 'disciplina') {
+    linhas = obra.itens.filter((d) => d.nivel === 1 && !d.folha).map((d) => ({
+      item: d, valor: folhasValidas.filter((f) => ehDescendente(f.codigo, d.codigo)).reduce((a, f) => a + val(f), 0),
+    }));
+  } else {
+    linhas = folhasValidas.map((i) => ({ item: i, valor: val(i) }));
+  }
+  linhas = linhas.filter((l) => l.valor > 0).sort((a, b) => b.valor - a.valor);
+  const total = linhas.reduce((a, l) => a + l.valor, 0) || 1;
   let acc = 0;
-  return fs.map((i) => {
-    acc += i.custo;
-    const pctAcum = acc / total;
-    return { item: i, pct: i.custo / total, pctAcum, classe: pctAcum - i.custo / total < 0.8 ? 'A' : pctAcum - i.custo / total < 0.95 ? 'B' : 'C' };
+  return linhas.map((l, n) => {
+    acc += l.valor; // centavos inteiros: comparação exata nas bordas de 80% e 95%
+    // Guarda: o maior item é sempre A (na planilha, um item sozinho acima de 80% cairia em B).
+    const classe = n === 0 || acc * 5 <= total * 4 ? 'A' : acc * 20 <= total * 19 ? 'B' : 'C';
+    return { item: l.item, valor: l.valor, pct: l.valor / total, pctAcum: acc / total, classe };
   });
 }
 

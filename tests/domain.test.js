@@ -183,11 +183,25 @@ test('natureza do item: pelo nome, pelo grupo e pelas colunas de valor', async (
   assert.equal(n('4.4'), 'misto');
 });
 
-test('curva ABC: A até 80% do custo, B até 95%, C o resto', async () => {
+test('curva ABC: regra da aba ABC (acumulado com o próprio item: ≤ 80% A, ≤ 95% B, resto C)', async () => {
   const { curvaABC } = await import('../js/domain/obra.js');
-  const itens = [{ codigo: '1', descricao: 'G', folha: false }, ...[700, 150, 100, 50].map((c, i) => ({ codigo: `1.${i + 1}`, descricao: `I${i}`, folha: true, custo: c, venda: c * 2 }))];
+  const itens = [{ codigo: '1', descricao: 'G', folha: false, nivel: 1 }, ...[700, 150, 100, 50].map((c, i) => ({ codigo: `1.${i + 1}`, descricao: `I${i}`, folha: true, nivel: 2, custo: c, venda: c * 2, vendaMat: c }))];
   const obra = criarObra({ nome: 'X', itens, verbasInternas: [] });
-  assert.deepEqual(curvaABC(obra).map((l) => l.classe), ['A', 'A', 'B', 'C']);
+  // acumulados 70%, 85%, 95%, 100% → A, B, B (95% exato é B), C
+  assert.deepEqual(curvaABC(obra).map((l) => l.classe), ['A', 'B', 'B', 'C']);
+});
+
+test('curva ABC por disciplina e só material, como a planilha', async () => {
+  const { curvaABC } = await import('../js/domain/obra.js');
+  const f = (codigo, mat, mo) => ({ codigo, descricao: codigo, folha: true, nivel: 2, custoMat: mat, custoMO: mo, custo: mat + mo, vendaMat: mat, venda: mat + mo });
+  const itens = [
+    { codigo: '1', descricao: 'Elétrica', folha: false, nivel: 1 }, f('1.1', 800, 0), f('1.2', 100, 5000),
+    { codigo: '2', descricao: 'Pintura', folha: false, nivel: 1 }, f('2.1', 100, 0),
+    { codigo: '3', descricao: 'Só M.O.', folha: false, nivel: 1 }, f('3.1', 0, 900),
+  ];
+  const obra = criarObra({ nome: 'X', itens, verbasInternas: [] });
+  const r = curvaABC(obra, { agrupar: 'disciplina', valor: 'material' });
+  assert.deepEqual(r.map((l) => [l.item.codigo, l.valor, l.classe]), [['1', 900, 'A'], ['2', 100, 'C']]);
 });
 
 test('escopo: urgência pela data de entrada (≤ 7 urgente, ≤ 14 no radar) e pelo status', async () => {

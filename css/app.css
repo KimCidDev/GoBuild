@@ -237,3 +237,4 @@ tr.sem-clique td { cursor: default; }
 .st-em-andamento { background: var(--perto-bg); color: var(--perto); border-color: #f1d79a; }
 .st-nao-contratado { background: var(--estouro-bg); color: var(--estouro); border-color: #f0b8bb; }
 .docs .zero { font-weight: 600; color: var(--estouro); margin-right: 6px; }
+button.link { border: 0; background: none; color: var(--laranja, #E84621); text-decoration: underline; cursor: pointer; padding: 4px 2px; font: inherit; }

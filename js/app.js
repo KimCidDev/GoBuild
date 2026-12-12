@@ -10,7 +10,7 @@ import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 import { REGRAS } from './domain/regras.js';
 
-const VERSAO = 'v0.4 · fase 1';
+const VERSAO = 'v0.4.1 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -22,6 +22,8 @@ const estado = {
   busca: '',
   buscaLanc: '',
   filtroDoc: 'todos',
+  abcAgrupar: 'item',        // 'item' | 'disciplina'
+  abcValor: 'total',         // 'total' (custo) | 'material' (valor final de material, como a aba ABC)
 };
 
 // ---------- utilidades ----------
@@ -444,20 +446,33 @@ function modOrcamento(alvo, obra, ps) {
 
 // ----- Curva ABC -----
 function modABC(alvo, obra, ps) {
-  const linhas = curvaABC(obra);
+  const ag = estado.abcAgrupar, va = estado.abcValor;
+  const linhas = curvaABC(obra, { agrupar: ag, valor: va });
   const resumo = { A: { n: 0, v: 0 }, B: { n: 0, v: 0 }, C: { n: 0, v: 0 } };
-  for (const l of linhas) { resumo[l.classe].n += 1; resumo[l.classe].v += l.item.custo; }
+  for (const l of linhas) { resumo[l.classe].n += 1; resumo[l.classe].v += l.valor; }
   const cor = { A: 's-acima-meta', B: 's-perto', C: 's-ok' };
+  const nome = ag === 'disciplina' ? ['disciplina', 'disciplinas'] : ['item', 'itens'];
+  const rotVal = va === 'material' ? 'Material (valor final, R$)' : 'Custo (R$)';
+  const comoPlanilha = ag === 'disciplina' && va === 'material';
+  const seg = (id, atual, ops) => `<div class="seg" id="${id}">${ops.map(([k, r]) => `<button data-v="${k}" class="${atual === k ? 'on' : ''}">${r}</button>`).join('')}</div>`;
   alvo.innerHTML = `
-    <p class="mudo">Os itens que mais pesam no custo da obra. A classe A concentra 80% do custo em poucos itens: é onde negociar preço e acompanhar de perto rende mais.</p>
-    <div class="kpis abc">${['A', 'B', 'C'].map((c) => `<div class="kpi"><div class="r">Classe ${c}</div><div class="v">${resumo[c].n} itens</div><div class="d">${brl(resumo[c].v)} do custo</div></div>`).join('')}</div>
+    <p class="mudo">Ordena do maior para o menor valor e soma o acumulado: até 80% é classe A (${ag === 'disciplina' ? 'poucas disciplinas' : 'poucos itens'} que concentram o dinheiro, onde negociar rende mais), até 95% é B e o resto é C. Mesma regra da aba ABC da planilha, com a ordenação feita sozinha.</p>
+    <div class="barra-ferr">
+      ${seg('abcAgrupar', ag, [['item', 'Por item'], ['disciplina', 'Por disciplina']])}
+      ${seg('abcValor', va, [['total', 'Custo total'], ['material', 'Só material']])}
+      ${comoPlanilha ? '<span class="mudo peq">= mesma visão da aba ABC da planilha</span>' : `<button class="link" id="abcPlanilha">ver como na aba ABC da planilha</button>`}
+    </div>
+    <div class="kpis abc">${['A', 'B', 'C'].map((c) => `<div class="kpi"><div class="r">Classe ${c}</div><div class="v">${resumo[c].n} ${resumo[c].n === 1 ? nome[0] : nome[1]}</div><div class="d">${brl(resumo[c].v)}</div></div>`).join('')}</div>
     <div class="tabela-wrap"><table>
-      <thead><tr><th>Classe</th><th>Cód.</th><th>Descrição</th><th>Natureza</th><th class="num">Custo (R$)</th><th class="num">% da obra</th><th class="num">% acumulado</th><th class="num">Realizado</th><th>Situação</th></tr></thead>
-      <tbody>${linhas.map((l) => { const p = ps.get(l.item.codigo); return `<tr class="folha" data-item="${esc(l.item.codigo)}">
+      <thead><tr><th>Classe</th><th>Cód.</th><th>Descrição</th>${ag === 'item' ? '<th>Natureza</th>' : ''}<th class="num">${rotVal}</th><th class="num">% da obra</th><th class="num">% acumulado</th><th class="num">Realizado</th><th>Situação</th></tr></thead>
+      <tbody>${linhas.map((l) => { const p = ps.get(l.item.codigo); return `<tr class="${ag === 'item' ? 'folha' : 'grupo'}" data-item="${esc(l.item.codigo)}">
         <td><span class="pill ${cor[l.classe]}">${l.classe}</span></td><td class="cod">${esc(l.item.codigo)}</td><td class="desc">${esc(l.item.descricao)}</td>
-        <td>${l.item.natureza ? `<span class="nat nat-${l.item.natureza}">${ROTULO_NATUREZA[l.item.natureza]}</span>` : ''}</td>
-        <td class="num">${numero(l.item.custo)}</td><td class="num">${pct(l.pct)}</td><td class="num mudo">${pct(l.pctAcum)}</td><td class="num">${numero(p.realizado)}</td><td>${pill(p.status)}</td></tr>`; }).join('')}</tbody>
+        ${ag === 'item' ? `<td>${l.item.natureza ? `<span class="nat nat-${l.item.natureza}">${ROTULO_NATUREZA[l.item.natureza]}</span>` : ''}</td>` : ''}
+        <td class="num">${numero(l.valor)}</td><td class="num">${pct(l.pct)}</td><td class="num mudo">${pct(l.pctAcum)}</td><td class="num">${p ? numero(p.realizado) : ''}</td><td>${p ? pill(p.status) : ''}</td></tr>`; }).join('')}</tbody>
     </table></div>`;
+  const ligar = (id, chave) => alvo.querySelectorAll(`#${id} [data-v]`).forEach((b) => b.addEventListener('click', () => { estado[chave] = b.dataset.v; modABC(alvo, obra, ps); }));
+  ligar('abcAgrupar', 'abcAgrupar'); ligar('abcValor', 'abcValor');
+  alvo.querySelector('#abcPlanilha')?.addEventListener('click', () => { estado.abcAgrupar = 'disciplina'; estado.abcValor = 'material'; modABC(alvo, obra, ps); });
   alvo.querySelectorAll('tr.folha[data-item]').forEach((tr) => tr.addEventListener('click', () => gavetaItem(obra.id, tr.dataset.item)));
 }
 
