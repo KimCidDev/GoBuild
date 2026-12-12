@@ -72,6 +72,8 @@ test('CV com dois limites: até a meta ok, acima da meta alerta, acima do custo 
   const r = avaliarPedidoCV(p, R(351));
   assert.equal(r.nivel, 'autorizacao');
   assert.deepEqual(r.precisaAutorizacaoDe, ['Anderson', 'Pietro']);
+  assert.deepEqual(avaliarPedidoCV(p, R(300)).avisar, ['Anderson', 'Pietro'], 'passou da meta: diretoria avisada');
+  assert.deepEqual(avaliarPedidoCV(p, R(280)).avisar, []);
 });
 
 test('CA nunca trava, só sinaliza o desvio', () => {
@@ -80,6 +82,7 @@ test('CA nunca trava, só sinaliza o desvio', () => {
   const r = avaliarCompraCA(p, R(1000));
   assert.equal(r.trava, false);
   assert.equal(r.desvio, 'estouro');
+  assert.deepEqual(r.avisar, ['Anderson', 'Pietro']);
 });
 
 test('apropriação de pendente exige rateio fechado e registra quem apropriou', () => {

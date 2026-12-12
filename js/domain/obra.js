@@ -189,6 +189,7 @@ export function avaliarPedidoCV(pos, valor) {
     saldoDepois: pos.meta - depois,
     saldoCustoDepois: pos.custo - depois,
     precisaAutorizacaoDe: nivel === 'autorizacao' ? REGRAS.autorizadores : [],
+    avisar: nivel === 'ok' ? [] : REGRAS.avisarAoPassarMeta,
   };
 }
 
@@ -198,6 +199,7 @@ export function avaliarCompraCA(pos, valor) {
   return {
     trava: false,
     desvio: statusDaPosicao({ meta: pos.meta, custo: pos.custo, consumido: depois }),
+    avisar: depois > pos.meta ? REGRAS.avisarAoPassarMeta : [],
     saldoAntes: pos.saldo,
     saldoDepois: pos.meta - depois,
   };

@@ -8,7 +8,7 @@ import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
 import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 
-const VERSAO = 'v0.1.1 · fase 1';
+const VERSAO = 'v0.1.2 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -152,7 +152,7 @@ function viewConferencia() {
         <h2>Obra</h2>
         <div class="campo"><label for="nome">Nome da obra</label><input type="text" id="nome" value="${esc(p.nome)}"></div>
         <div class="campo"><label>Endereço (da planilha)</label><div>${esc(p.endereco || '—')}</div></div>
-        <div class="campo"><label for="metaPct">Meta de compra: custo menos <span class="provisorio">pendência</span></label>
+        <div class="campo"><label for="metaPct">Meta de compra: custo menos <span class="provisorio">definido por obra</span></label>
           <div><input type="number" id="metaPct" min="0" max="90" step="1" value="${Math.round(p.metaPct * 100)}" style="width:80px"> %
           <span class="mudo peq">lido de ${esc(p.metaPctOrigem)}</span></div>
           <div class="mudo peq" id="metaTotal"></div></div>
@@ -234,7 +234,7 @@ function viewObra(id, aba) {
   app.innerHTML = `
     <div style="display:flex;gap:12px;align-items:flex-start">
       <div><h1>${esc(obra.nome)}</h1>
-        <div class="mudo">${esc(obra.endereco || '')} · meta = custo −${pct(obra.metaPct)} <span class="provisorio">pendência</span> · ${esc(obra.origem?.arquivo || '')}, importada ${dataBR(obra.criadaEm)}</div></div>
+        <div class="mudo">${esc(obra.endereco || '')} · meta = custo −${pct(obra.metaPct)} (desta obra) · ${esc(obra.origem?.arquivo || '')}, importada ${dataBR(obra.criadaEm)}</div></div>
       <div style="margin-left:auto"><button class="btn btn-txt btn-perigo" id="excluir">Excluir obra</button></div>
     </div>
     <div class="kpis">
@@ -417,7 +417,7 @@ function gavetaItem(obraId, codigo) {
         <dt>Linha no Excel</dt><dd>ORÇAMENTO, linha ${item.linha}</dd>
       </dl>
       <div class="simula">
-        <h3>Simular um pedido neste item <span class="provisorio">regra provisória</span></h3>
+        <h3>Simular um pedido neste item <span class="provisorio">regra confirmada 11/12</span></h3>
         <div style="display:flex;gap:8px;align-items:center"><span>R$</span><input type="text" id="simValor" placeholder="0,00" inputmode="decimal" style="width:140px"><span class="mudo peq">não grava nada</span></div>
         <div class="res" id="simRes"></div>
       </div>
@@ -438,13 +438,13 @@ function gavetaItem(obraId, codigo) {
     const ca = avaliarCompraCA(p, v);
     const txtCV = {
       ok: 'Cabe na meta. Segue para a fila normal de aprovação.',
-      alerta: 'Passa da meta, mas fica dentro do custo cheio. Segue com aviso.',
-      autorizacao: `Passa do custo cheio. Só libera com autorização de ${cv.precisaAutorizacaoDe.join(' ou ')}.`,
+      alerta: `Passa da meta, mas fica dentro do custo cheio. Segue, e ${cv.avisar.join(' e ')} são avisados.`,
+      autorizacao: `Passa do custo cheio. Trava: só libera com autorização de ${cv.precisaAutorizacaoDe.join(' ou ')}.`,
     }[cv.nivel];
     res.innerHTML = `
       <div style="margin-bottom:6px"><strong>Pedido via Suprimentos (CV):</strong> ${pill(cv.nivel, { ok: 'Ok', alerta: 'Alerta', autorizacao: 'Precisa de autorização' }[cv.nivel])}</div>
       <div class="peq">${txtCV} Saldo: ${brl(cv.saldoAntes)} → <strong class="${cv.saldoDepois < 0 ? 'neg' : ''}">${brl(cv.saldoDepois)}</strong></div>
-      <div class="peq mudo" style="margin-top:6px"><strong>Se for compra já feita (CA):</strong> entra sem travar${ca.desvio === 'ok' || ca.desvio === 'perto' ? '.' : `, marcada como "${ROTULO_STATUS[ca.desvio].toLowerCase()}".`}</div>`;
+      <div class="peq mudo" style="margin-top:6px"><strong>Se for compra já feita (CA):</strong> entra sem travar${ca.avisar.length ? `, marcada como "${ROTULO_STATUS[ca.desvio].toLowerCase()}", e ${ca.avisar.join(' e ')} são avisados.` : '.'}</div>`;
   });
   g.querySelectorAll('[data-corrigir]').forEach((b) => b.addEventListener('click', () => gavetaApropriar(obraId, b.dataset.corrigir)));
 }
