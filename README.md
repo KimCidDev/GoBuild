@@ -21,6 +21,12 @@ Fora desta fase: WhatsApp (fase 2), financeiro, contas a pagar e caixa.
 
 Nesta fase **não há servidor**. O `.xlsx` é lido no próprio navegador (SheetJS via CDN) e a obra fica gravada só naquele navegador (`localStorage`). Nenhum dado de obra, cliente ou fornecedor fica neste repositório. O `.gitignore` bloqueia planilhas.
 
+## Documentação técnica
+
+- [Arquitetura](docs/arquitetura.md): princípios, fases, fluxo de uma compra, painéis, IA, segurança
+- [Modelo de dados](docs/modelo-de-dados.md): contextos, invariantes, três camadas de código, entidades
+- [Regras de negócio](docs/regras.md): meta, saldo, trava, avisos, apropriação, importação
+
 ## Estrutura
 
 ```
