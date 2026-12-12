@@ -20,6 +20,8 @@ export const REGRAS = {
   toleranciaTrava: 0.05,
 
   autorizadores: ['Anderson', 'Pietro'],
+  // Quem confere a situação do documento das notas (Kim, 12/12).
+  conferenteDocumentos: 'Marcelo',
   // Quem é avisado quando um item passa da meta (CV ou CA). Pietro (12/12): o mais importante é
   // avisar Marcelo e Mariana; Anderson também, com menos peso no processo deles. Mais gente pode
   // entrar por e-mail da empresa, por obra. Os e-mails NÃO ficam aqui (repositório público):

@@ -3,14 +3,14 @@ import { importarPlanilhaPadrao, MOTIVOS } from './import/planilha-padrao.js';
 import {
   criarObra, posicoes, totaisDaObra, pendentes, extrato, apropriar, problemasDoRateio,
   avaliarPedidoCV, avaliarCompraCA, itemPorCodigo, folhas, metaDoItem, ehDescendente,
-  ROTULO_DOC, definirStatusDocumento, sugerirVerbasInternas, alternarVerbaInterna, ehVerbaInterna, definirDestinatarios, nomesDosAvisos,
+  ROTULO_DOC, DICA_DOC, definirStatusDocumento, sugerirVerbasInternas, alternarVerbaInterna, ehVerbaInterna, definirDestinatarios, nomesDosAvisos,
 } from './domain/obra.js';
 import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
 import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 import { REGRAS } from './domain/regras.js';
 
-const VERSAO = 'v0.2.1 · fase 1';
+const VERSAO = 'v0.2.2 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -251,7 +251,8 @@ function viewObra(id, aba) {
       <div class="kpi ${nPend ? 'alerta' : ''}" id="kpiPend"><div class="r">Para apropriar</div><div class="v">${brl(t.pendente)}</div><div class="d">${nPend} notas sem item do orçamento</div></div>
     </div>
     <div class="docs"><span class="r">Documento das notas</span>
-      ${['nf', 'provisorio', 'sem-documento'].map((k) => `<button data-doc="${k}"><span class="dot ${k}"></span>${ROTULO_DOC[k]}: <strong>${t.porDocumento[k].n}</strong> · ${brl(t.porDocumento[k].valor)}</button>`).join('')}
+      ${['nf', 'provisorio', 'sem-documento'].map((k) => `<button data-doc="${k}" title="${esc(DICA_DOC[k])}"><span class="dot ${k}"></span>${ROTULO_DOC[k]}: <strong>${t.porDocumento[k].n}</strong> · ${brl(t.porDocumento[k].valor)}</button>`).join('')}
+      <span class="mudo peq">Quem confere: ${esc(REGRAS.conferenteDocumentos)}${moSemDoc(obra).n ? ` · ${brl(moSemDoc(obra).valor)} sem documento estão em itens de mão de obra: ali o documento válido será o contrato com medição (fase 3)` : ''}</span>
     </div>
     <nav class="abas">
       <a href="${base}/metas" class="${aba === 'metas' ? 'ativa' : ''}">Metas × realizado</a>
@@ -350,6 +351,19 @@ function abaMetas(alvo, obra, ps) {
     store.salvar(alternarVerbaInterna(store.obter(obra.id), b.dataset.interna));
     render();
   }));
+}
+
+// Notas sem documento aplicadas em itens só de mão de obra (pagamento a terceiros).
+function moSemDoc(obra) {
+  const r = { n: 0, valor: 0 };
+  for (const l of obra.lancamentos) {
+    if (l.statusDocumento !== 'sem-documento' && l.statusDocumento !== 'provisorio') continue;
+    for (const a of l.aplicacoes) {
+      const it = itemPorCodigo(obra, a.codigo);
+      if (it && it.custoMO > 0 && it.custoMat === 0) { r.n += 1; r.valor += a.valor; }
+    }
+  }
+  return r;
 }
 
 // Itens vendidos sem BDI (venda = custo) são candidatos a verba interna; quem decide é o Pietro.
@@ -563,8 +577,8 @@ function gavetaApropriar(obraId, lancId) {
         ${l.apropriadoPor ? `<dt>Apropriado por</dt><dd>${esc(l.apropriadoPor)} · ${dataBR(l.apropriadoEm)}</dd>` : ''}
       </dl>
       <div class="linha-doc"><strong>Documento:</strong>
-        <select id="selDoc">${Object.entries(ROTULO_DOC).map(([k, r]) => `<option value="${k}" ${l.statusDocumento === k ? 'selected' : ''}>${r}</option>`).join('')}</select>
-        <button class="btn" id="salvaDoc">Salvar situação</button><span class="mudo peq" id="msgDoc"></span></div>
+        <select id="selDoc">${Object.entries(ROTULO_DOC).map(([k, r]) => `<option value="${k}" ${l.statusDocumento === k ? 'selected' : ''}>${r} (${DICA_DOC[k]})</option>`).join('')}</select>
+        <button class="btn" id="salvaDoc">Salvar situação</button><span class="mudo peq" id="msgDoc">quem confere: ${esc(REGRAS.conferenteDocumentos)}</span></div>
       ${historico.length ? `<h3>Este fornecedor já foi lançado em</h3><div class="chips">${historico.map((h) => `<button class="chip" data-sug="${esc(h.codigo)}">${esc(rotulo(itemPorCodigo(obra, h.codigo)))} <span class="mudo">· ${h.n}×</span></button>`).join('')}</div>` : ''}
       ${sugestoes.length ? `<h3>${historico.length ? 'Outras sugestões' : 'Sugestões'}</h3><div class="chips">${sugestoes.slice(0, 10).map((c) => `<button class="chip" data-sug="${esc(c)}">${esc(rotulo(itemPorCodigo(obra, c)))}</button>`).join('')}</div>` : ''}
       <h3>Em qual item entra?</h3>

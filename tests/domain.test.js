@@ -112,8 +112,12 @@ test('flags de documento: leitura automática e troca manual, sem mexer no reali
   assert.equal(classificarDocumento('549189'), 'nf');
   assert.equal(classificarDocumento('NF 123'), 'nf');
   assert.equal(classificarDocumento(''), 'sem-documento');
-  assert.equal(classificarDocumento('CF 411986'), 'provisorio');
-  assert.equal(classificarDocumento('FT 00054'), 'provisorio');
+  assert.equal(classificarDocumento('CF 411986'), 'nf', 'cupom fiscal conta como NF');
+  assert.equal(classificarDocumento('FT 00054'), 'nf', 'fatura de locação conta como NF');
+  assert.equal(classificarDocumento('recibo'), 'provisorio');
+  assert.equal(classificarDocumento('RPA 12'), 'provisorio');
+  assert.equal(classificarDocumento('orçamento 33'), 'provisorio');
+  assert.equal(classificarDocumento('comprovante pix'), 'provisorio');
   let obra = criarObra({ nome: 'X', itens: itensPintura(), lancamentos: [
     { id: 'a', tipo: TIPO.REALIZADO, valor: R(100), documento: '', aplicacoes: [{ codigo: '14.2.3', valor: R(100) }] },
   ] });

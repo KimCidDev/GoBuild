@@ -66,18 +66,26 @@ export function normalizarObra(obra) {
 
 // ---------- Situação do documento (flag; NÃO muda comprometido/realizado) ----------
 // Pietro (11/12): para comprometer caixa vale qualquer coisa, mas o documento deve ser NF ou orçamento.
+// Kim (12/12): cupom fiscal (CF) e fatura de locação (FT) contam como NF recebida. Para mão de obra de
+// terceiros, recibo/RPA é provisório; o documento válido será o contrato com medição aprovada (fase 3).
+// Quem confere as flags: Marcelo.
 export const STATUS_DOC = {
-  NF: 'nf',                 // NF recebida
-  PROVISORIO: 'provisorio', // orçamento, cupom, fatura, recibo, Pix: vale para lançar, falta a NF
-  SEM: 'sem-documento',     // nada foi informado
+  NF: 'nf',                 // NF, NFC-e (cupom fiscal) ou fatura de locação
+  PROVISORIO: 'provisorio', // orçamento, recibo, RPA, comprovante Pix: vale para lançar, falta o documento válido
+  SEM: 'sem-documento',     // a planilha não informa documento (não quer dizer que ele não exista)
 };
-export const ROTULO_DOC = { nf: 'NF recebida', provisorio: 'Documento provisório', 'sem-documento': 'Sem documento' };
+export const ROTULO_DOC = { nf: 'NF recebida', provisorio: 'Documento provisório', 'sem-documento': 'Sem documento informado' };
+export const DICA_DOC = {
+  nf: 'NF, cupom fiscal (CF) ou fatura de locação (FT)',
+  provisorio: 'orçamento, recibo, RPA ou comprovante de Pix',
+  'sem-documento': 'a planilha não registra o documento',
+};
 
-// Leitura automática do que veio da planilha. Provisória: quem confere pode trocar.
+// Leitura automática do que veio da planilha. Quem confere (Marcelo) pode trocar.
 export function classificarDocumento(documento) {
   const d = String(documento ?? '').trim();
   if (!d) return STATUS_DOC.SEM;
-  if (/^(nf|nfe|nf-e|nfs|nfse|nfs-e)?\s*[-:nº°.]*\s*\d[\d.\-/ ]*$/i.test(d)) return STATUS_DOC.NF;
+  if (/^(nf|nfe|nf-e|nfs|nfse|nfs-e|nfc|nfce|nfc-e|cf|ft)?\s*[-:nº°.]*\s*\d[\d.\-/ ]*$/i.test(d)) return STATUS_DOC.NF;
   return STATUS_DOC.PROVISORIO;
 }
 
