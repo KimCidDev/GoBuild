@@ -23,7 +23,7 @@ export function ehDescendente(codigo, ancestral) {
   return codigo.startsWith(ancestral + '.');
 }
 
-export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPadrao, itens, lancamentos = [], origem = {}, verbasInternas, avisos, escopo = {} }) {
+export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPadrao, itens, lancamentos = [], origem = {}, verbasInternas, avisos, escopo = {}, cronograma = [], cadastro = {} }) {
   if (!Array.isArray(itens) || itens.length === 0) throw new Error('Obra sem itens de orçamento.');
   const codigos = new Set();
   for (const it of itens) {
@@ -40,6 +40,8 @@ export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPad
     origem,
     verbasInternas: verbasInternas ? [...verbasInternas] : sugerirVerbasInternas(itens),
     escopo: { ...escopo },
+    cronograma: cronograma.map((c) => ({ ...c })),
+    cadastro: { ...CADASTRO_VAZIO, ...cadastro },
     avisos: avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
     criadaEm: new Date().toISOString(),
   };
@@ -47,6 +49,8 @@ export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPad
     if (l.aplicacoes.length) validarRateio(obra, l.valor, l.aplicacoes);
     obra.lancamentos.push({ ...l, statusDocumento: l.statusDocumento || classificarDocumento(l.documento) });
   }
+  // Itens que já têm compra apropriada entram como "em andamento" (ata 14/12).
+  obra.escopo = marcarEmAndamento(obra.escopo, codigosApropriados(obra.lancamentos), 'importação');
   return obra;
 }
 
@@ -137,6 +141,79 @@ export function definirEscopo(obra, codigo, { entrada, status }, quem) {
   };
 }
 
+// Na primeira apropriação efetiva (compra realizada), item "não contratado" vira "em andamento".
+// Ata 14/12: esse status NÃO comprova avanço físico nem contratação; só que já houve gasto no item.
+function codigosApropriados(lancamentos) {
+  return [...new Set(lancamentos.filter((l) => l.tipo === TIPO.REALIZADO).flatMap((l) => l.aplicacoes.map((a) => a.codigo)))];
+}
+function marcarEmAndamento(escopo, codigos, quem) {
+  const e = { ...(escopo || {}) };
+  for (const c of codigos) {
+    const r = e[c];
+    if (r && r.status && r.status !== STATUS_CONTRATACAO.NAO) continue;
+    e[c] = { entrada: r?.entrada ?? null, status: STATUS_CONTRATACAO.ANDAMENTO, automatico: true, atualizadoPor: quem, atualizadoEm: new Date().toISOString() };
+  }
+  return e;
+}
+
+// Data de entrada pelo cronograma: a aba CRONOGRAMA marca, por disciplina, as faixas de dias da obra
+// (DIA 1-4, 5-9...). Entrada = início da obra (cadastro) + primeiro dia marcado − 1.
+export function somarDias(iso, n) {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+export function cronogramaDaDisciplina(obra, codigo) {
+  const disc = String(codigo).split('.')[0];
+  return (obra.cronograma || []).find((c) => c.disciplina === disc) || null;
+}
+export function entradaPeloCronograma(obra, codigo) {
+  const c = cronogramaDaDisciplina(obra, codigo);
+  if (!c) return { dia: null, data: null };
+  const inicio = obra.cadastro?.dataInicio;
+  return { dia: c.diaInicio, data: inicio ? somarDias(inicio, c.diaInicio - 1) : null };
+}
+// Escopo de um item com a entrada resolvida: ajuste manual > cronograma.
+export function escopoDoItem(obra, codigo) {
+  const reg = (obra.escopo || {})[codigo] || {};
+  const crono = entradaPeloCronograma(obra, codigo);
+  const manual = reg.entrada || null;
+  return {
+    ...reg,
+    status: reg.status || STATUS_CONTRATACAO.NAO,
+    entrada: manual || crono.data,
+    origemEntrada: manual ? 'manual' : crono.data ? 'cronograma' : null,
+    diaCronograma: crono.dia,
+  };
+}
+
+// ---------- Cadastro da obra (ata 14/12) ----------
+export const TIPOS_OBRA = { restaurante: 'Restaurante', 'loja-roupas': 'Loja de roupas', outro: 'Outro' };
+export const CADASTRO_VAZIO = { tipo: '', tipoOutro: '', localTipo: 'shopping', local: '', cidade: '', uf: '', pavimentos: [], dataInicio: null, clienteId: null };
+export function definirCadastro(obra, dados) {
+  const c = { ...CADASTRO_VAZIO, ...obra.cadastro, ...dados };
+  if (c.tipo && !TIPOS_OBRA[c.tipo]) throw new Error('Tipo de obra inválido.');
+  if (!['shopping', 'endereco'].includes(c.localTipo)) throw new Error('Local inválido.');
+  if (c.uf && !/^[A-Za-z]{2}$/.test(c.uf)) throw new Error('UF deve ter duas letras.');
+  if (c.dataInicio && !/^\d{4}-\d{2}-\d{2}$/.test(c.dataInicio)) throw new Error('Data de início inválida.');
+  const pavimentos = (c.pavimentos || []).map((p) => ({ nome: String(p.nome || '').trim(), area: Number(p.area) || 0 }));
+  if (pavimentos.some((p) => !p.nome)) throw new Error('Todo pavimento precisa de nome.');
+  if (pavimentos.some((p) => p.area < 0)) throw new Error('Área não pode ser negativa.');
+  return {
+    ...obra,
+    nome: String(dados.nome ?? obra.nome).trim() || obra.nome,
+    cadastro: { ...c, uf: c.uf.toUpperCase(), tipoOutro: c.tipo === 'outro' ? String(c.tipoOutro || '').trim() : '', pavimentos, dataInicio: c.dataInicio || null },
+  };
+}
+
+// Cabeçalho interno (ata 14/12): nº de itens, BDI de M.O., BDI de material e redução (% da meta).
+// Só para telas internas; nunca vai no escopo enviado ao fornecedor.
+export function cabecalhoDaObra(obra) {
+  const fs = folhas(obra);
+  const soma = (k) => fs.reduce((a, f) => a + (f[k] || 0), 0);
+  const bdi = (venda, custo) => (custo > 0 ? venda / custo - 1 : null);
+  return { nItens: fs.length, bdiMO: bdi(soma('vendaMO'), soma('custoMO')), bdiMat: bdi(soma('vendaMat'), soma('custoMat')), reducao: obra.metaPct };
+}
+
 // Curva ABC, conferida com a aba ABC da planilha da Go! (12/12):
 // - a planilha agrupa por DISCIPLINA e usa o VALOR FINAL DE MATERIAL (coluna N do ORÇAMENTO), porque o objetivo
 //   escrito nela é priorizar a negociação de materiais;
@@ -176,6 +253,8 @@ export function normalizarObra(obra) {
     itens: obra.itens.map((i) => (i.folha && i.natureza === undefined ? { ...i, natureza: naturezaDoItem(obra.itens, i) } : i)),
     verbasInternas: obra.verbasInternas || sugerirVerbasInternas(obra.itens),
     escopo: obra.escopo || {},
+    cronograma: obra.cronograma || [],
+    cadastro: { ...CADASTRO_VAZIO, ...(obra.cadastro || {}) },
     avisos: obra.avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
     lancamentos: obra.lancamentos.map((l) => ({ ...l, statusDocumento: l.statusDocumento || classificarDocumento(l.documento) })),
   };
@@ -190,19 +269,24 @@ export const STATUS_DOC = {
   NF: 'nf',                 // NF, NFC-e (cupom fiscal) ou fatura de locação
   PROVISORIO: 'provisorio', // orçamento, recibo, RPA, comprovante Pix: vale para lançar, falta o documento válido
   SEM: 'sem-documento',     // a planilha não informa documento (não quer dizer que ele não exista)
+  ZERO: 'codigo-zero',      // compra declarada SEM nota fiscal: não vai haver nota
 };
-// Na Go!, compra ainda sem NF é "código zero" (Kim, 12/12): provisório e sem documento são os dois tipos de código zero.
-export const ROTULO_DOC = { nf: 'NF recebida', provisorio: 'Código zero · provisório', 'sem-documento': 'Código zero · sem documento' };
+// Ata 14/12: código zero = compra sem nota fiscal. É diferente de nota pendente e NÃO entra na fila
+// de espera por nota. Nota pendente = provisório ou sem documento informado.
+export const ROTULO_DOC = { nf: 'NF recebida', provisorio: 'Nota pendente · provisório', 'sem-documento': 'Nota pendente · sem documento', 'codigo-zero': 'Código zero (sem nota)' };
 export const DICA_DOC = {
   nf: 'NF, cupom fiscal (CF) ou fatura de locação (FT)',
-  provisorio: 'orçamento, recibo, RPA ou comprovante de Pix',
+  provisorio: 'orçamento, recibo, RPA ou comprovante de Pix: falta a nota',
   'sem-documento': 'a planilha não registra o documento',
+  'codigo-zero': 'compra declarada sem nota fiscal; não fica esperando nota',
 };
+export const AGUARDANDO_NOTA = [STATUS_DOC.PROVISORIO, STATUS_DOC.SEM];
 
 // Leitura automática do que veio da planilha. Quem confere (Marcelo) pode trocar.
 export function classificarDocumento(documento) {
   const d = String(documento ?? '').trim();
   if (!d) return STATUS_DOC.SEM;
+  if (/^(0+|c[oó]d(igo)?\.?\s*(zero|0)|sem\s*(nota|nf)|s\/\s*(nota|nf))$/i.test(d)) return STATUS_DOC.ZERO;
   if (/^(nf|nfe|nf-e|nfs|nfse|nfs-e|nfc|nfce|nfc-e|cf|ft)?\s*[-:nº°.]*\s*\d[\d.\-/ ]*$/i.test(d)) return STATUS_DOC.NF;
   return STATUS_DOC.PROVISORIO;
 }
@@ -305,7 +389,42 @@ export function apropriar(obra, lancamentoId, aplicacoes, quem) {
     apropriadoPor: String(quem).trim(),
     apropriadoEm: new Date().toISOString(),
   };
-  return { ...obra, lancamentos: obra.lancamentos.map((x) => (x.id === lancamentoId ? atualizado : x)) };
+  return {
+    ...obra,
+    lancamentos: obra.lancamentos.map((x) => (x.id === lancamentoId ? atualizado : x)),
+    escopo: l.tipo === TIPO.REALIZADO ? marcarEmAndamento(obra.escopo, atualizado.aplicacoes.map((a) => a.codigo), String(quem).trim()) : obra.escopo,
+  };
+}
+
+// Compra cadastrada direto no app (ata 14/12), sem Excel nem WhatsApp. Com aplicação, já entra
+// apropriada (pode ratear); sem aplicação, cai em "Para apropriar".
+export const FORMAS_PAGAMENTO = { boleto: 'Boleto', cartao: 'Cartão', caixinha: 'Caixinha', pix: 'Pix', outro: 'Outro' };
+export function registrarCompra(obra, { data, fornecedor, documento = '', statusDocumento, formaPagamento = '', valor, observacao = '', aplicacoes = [] }, quem) {
+  if (!quem || !String(quem).trim()) throw new Error('Informe quem está lançando.');
+  if (!String(fornecedor || '').trim()) throw new Error('Informe o fornecedor.');
+  if (!Number.isInteger(valor) || valor <= 0) throw new Error('Informe um valor maior que zero.');
+  if (data && !/^\d{4}-\d{2}-\d{2}$/.test(data)) throw new Error('Data inválida.');
+  if (formaPagamento && !FORMAS_PAGAMENTO[formaPagamento]) throw new Error('Forma de pagamento inválida.');
+  const st = statusDocumento || classificarDocumento(documento);
+  if (!Object.values(STATUS_DOC).includes(st)) throw new Error('Situação de documento inválida.');
+  if (aplicacoes.length) validarRateio(obra, valor, aplicacoes);
+  const agora = new Date().toISOString();
+  const q = String(quem).trim();
+  const l = {
+    id: `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    tipo: TIPO.REALIZADO, origem: 'app', data: data || agora.slice(0, 10),
+    fornecedor: String(fornecedor).trim(), documento: String(documento).trim(), statusDocumento: st,
+    formaPagamento, valor, codigoOriginal: null, faturamentoDireto: false, observacao: String(observacao).trim(),
+    aplicacoes: aplicacoes.map((a) => ({ codigo: a.codigo, valor: a.valor })),
+    registradoPor: q, registradoEm: agora,
+    ...(aplicacoes.length ? { apropriadoPor: q, apropriadoEm: agora } : {}),
+    sugestoes: [],
+  };
+  return {
+    ...obra,
+    lancamentos: [...obra.lancamentos, l],
+    escopo: marcarEmAndamento(obra.escopo, l.aplicacoes.map((a) => a.codigo), q),
+  };
 }
 
 // Soma comprometido e realizado por código de folha.
@@ -322,9 +441,10 @@ function acumulados(obra) {
   return acc;
 }
 
+// Faixas (ata 14/12): ok < 80% ≤ perto ≤ meta < bateu ≤ meta+5% < acima-meta ≤ custo < estouro (prejuízo).
 export function statusDaPosicao({ meta, custo, consumido }) {
   if (consumido > custo) return 'estouro';
-  if (consumido > meta) return 'acima-meta';
+  if (consumido > meta) return consumido <= Math.round(meta * (1 + REGRAS.toleranciaMeta)) ? 'bateu' : 'acima-meta';
   if (meta > 0 && consumido >= meta * REGRAS.pertoDoLimite) return 'perto';
   return 'ok';
 }
@@ -378,7 +498,7 @@ export function totaisDaObra(obra) {
   for (const l of pendentes(obra)) { t.pendente += l.valor; t.nPendentes += 1; }
   t.saldo = t.meta - t.comprometido - t.realizado;
   // Realizado por situação do documento (inclui notas ainda não apropriadas)
-  t.porDocumento = { nf: { n: 0, valor: 0 }, provisorio: { n: 0, valor: 0 }, 'sem-documento': { n: 0, valor: 0 } };
+  t.porDocumento = Object.fromEntries(Object.values(STATUS_DOC).map((k) => [k, { n: 0, valor: 0 }]));
   for (const l of obra.lancamentos) {
     if (l.tipo !== TIPO.REALIZADO) continue;
     const k = t.porDocumento[l.statusDocumento] ? l.statusDocumento : classificarDocumento(l.documento);
@@ -401,18 +521,20 @@ export function extrato(obra, codigo) {
 }
 
 // Pedido via Suprimentos (CV). Não grava nada; só avalia.
-export function limiteDeTrava(pos, tolerancia = REGRAS.toleranciaTrava) {
-  return Math.min(pos.custo, Math.round(pos.meta * (1 + tolerancia)));
+// Regra de 14/12: acima da meta alerta; acima do custo trava (precisa de autorização).
+export function limiteDeTrava(pos) {
+  return pos.custo;
 }
 
-export function avaliarPedidoCV(pos, valor, tolerancia = REGRAS.toleranciaTrava, destinatarios = REGRAS.destinatariosPadrao.map((d) => d.nome)) {
+export function avaliarPedidoCV(pos, valor, destinatarios = REGRAS.destinatariosPadrao.map((d) => d.nome)) {
   const depois = pos.consumido + valor;
-  const trava = limiteDeTrava(pos, tolerancia);
+  const trava = limiteDeTrava(pos);
   let nivel = 'ok';
   if (depois > trava) nivel = 'autorizacao';
   else if (depois > pos.meta) nivel = 'alerta';
   return {
     nivel,
+    faixa: statusDaPosicao({ meta: pos.meta, custo: pos.custo, consumido: depois }),
     limiteTrava: trava,
     saldoAntes: pos.saldo,
     saldoDepois: pos.meta - depois,

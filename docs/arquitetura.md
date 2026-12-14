@@ -27,7 +27,7 @@ Visão técnica do sistema de gestão de obras. Sem dados de cliente: valores e 
 Responsável na obra manda foto da NF ou do orçamento (WhatsApp)
   → IA lê fornecedor, itens, valores e sugere a aplicação (código da obra + histórico do fornecedor)
   → pessoa confirma; o rateio precisa fechar com o documento
-  → motor de regras confere o saldo (meta + tolerância)
+  → motor de regras confere o disponível (alerta acima da meta, trava acima do custo)
       CA: grava como realizado, sinaliza desvio, avisa a lista da obra
       CV: entra na fila de aprovação; trava só acima do limite
   → recebimento na obra (foto / "chegou")

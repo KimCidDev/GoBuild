@@ -372,6 +372,57 @@ export function importarEscopo(aba, itens) {
   return { escopo, n };
 }
 
+// ---------- CRONOGRAMA: entrada de cada disciplina ----------
+// A aba tem uma linha por disciplina (pelo nome) e colunas "DIA 1-4", "DIA 5-9"...; as barras são
+// células pintadas. Guardamos o primeiro e o último dia marcados; a data vem do início da obra (cadastro).
+export function importarCronograma(aba, itens) {
+  const vazio = { cronograma: [], n: 0, semPar: [] };
+  if (!aba) return vazio;
+  const pintadas = aba.preenchidas || new Set();
+  let cab = null;
+  for (let l = 0; l < Math.min(aba.grid.length, 15) && !cab; l++) {
+    const cols = [];
+    (aba.grid[l] || []).forEach((v, c) => {
+      const m = /dia\s*(\d+)\s*[-–a]\s*(\d+)/i.exec(String(v ?? '').replace(/\s+/g, ' '));
+      if (m) cols.push({ c, de: Number(m[1]), ate: Number(m[2]) });
+    });
+    if (cols.length >= 3) cab = { l, cols };
+  }
+  if (!cab) return vazio;
+  const cNome = Math.max(0, cab.cols[0].c - 1);
+  const disciplinas = itens.filter((i) => i.nivel === 1);
+  // Os nomes mudam entre o orçamento e o cronograma ("HIDRÁULICAS/GÁS" × "HIDROSSANITÁRIAS",
+  // "COMUNICAÇÃO VISUAL E MÁRMORES" = duas disciplinas). 1ª passada: nome igual; 2ª: palavras em comum.
+  const GENERICAS = new Set(['instalacoes', 'instalacao', 'servicos', 'servico', 'moveis', 'soltos', 'geral', 'gerais']);
+  const palavras = (t) => norm(t).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERICAS.has(w));
+  const parecidas = (a, b) => a.slice(0, 4) === b.slice(0, 4);
+  const linhas = [];
+  for (let l = cab.l + 1; l < aba.grid.length; l++) {
+    const nome = String(celula(aba, l, cNome) ?? '').trim();
+    const marcadas = cab.cols.filter(({ c }) => pintadas.has(`${l},${c}`));
+    if (nome && marcadas.length) linhas.push({ nome, de: Math.min(...marcadas.map((m) => m.de)), ate: Math.max(...marcadas.map((m) => m.ate)), achadas: [] });
+  }
+  const usadas = new Set();
+  for (const ln of linhas) {
+    const d = disciplinas.find((x) => !usadas.has(x.codigo) && norm(x.descricao) === norm(ln.nome));
+    if (d) { ln.achadas.push(d); usadas.add(d.codigo); }
+  }
+  for (const ln of linhas.filter((x) => !x.achadas.length)) {
+    const pl = palavras(ln.nome);
+    for (const d of disciplinas) {
+      if (usadas.has(d.codigo)) continue;
+      if (palavras(d.descricao).some((w) => pl.some((p) => parecidas(w, p)))) { ln.achadas.push(d); usadas.add(d.codigo); }
+    }
+  }
+  const cronograma = [], semPar = [];
+  for (const ln of linhas) {
+    if (!ln.achadas.length) { semPar.push(ln.nome); continue; }
+    for (const d of ln.achadas) cronograma.push({ disciplina: d.codigo, nome: d.descricao, linhaCronograma: ln.nome, diaInicio: ln.de, diaFim: ln.ate });
+  }
+  cronograma.sort((a, b) => Number(a.disciplina) - Number(b.disciplina));
+  return { cronograma, n: cronograma.length, semPar };
+}
+
 // ---------- tudo junto ----------
 
 export function importarPlanilhaPadrao(pasta) {
@@ -390,6 +441,8 @@ export function importarPlanilhaPadrao(pasta) {
   // Com numeração sugerida, os códigos da aba STATUS (que apontam para os códigos antigos) não valem.
   const escopo = orc.renumeracao ? { escopo: {}, n: 0 } : importarEscopo(acharAba(pasta, 'STATUS CONTRATAÇÃO', 'STATUS CONTRATACAO', 'ESCOPO'), orc.itens);
   avisos.push(...notas.avisos);
+  const crono = importarCronograma(acharAba(pasta, 'CRONOGRAMA'), orc.itens);
+  if (crono.semPar.length) avisos.push({ tipo: 'cronograma-sem-disciplina', texto: `Cronograma: ${crono.semPar.length} linha(s) sem disciplina com o mesmo nome no orçamento (${crono.semPar.slice(0, 4).join(', ')}${crono.semPar.length > 4 ? '…' : ''}). Essas não dão data de entrada.` });
 
   const pend = notas.lancamentos.filter((l) => l.motivoPendencia);
   const porMotivo = {};
@@ -413,11 +466,13 @@ export function importarPlanilhaPadrao(pasta) {
       itens: orc.itens,
       lancamentos: notas.lancamentos,
       escopo: escopo.escopo,
+      cronograma: crono.cronograma,
       origem: { arquivo: pasta.nomeArquivo || '', importadoEm: new Date().toISOString() },
     },
     conferencia: orc.conferencia,
     renumeracao: orc.renumeracao,
     escopo: { n: escopo.n },
+    cronograma: { n: crono.n, semPar: crono.semPar },
     notas: {
       n: notas.lancamentos.length,
       total: soma(notas.lancamentos),

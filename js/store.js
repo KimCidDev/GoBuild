@@ -6,6 +6,8 @@ import { normalizarObra } from './domain/obra.js';
 const CHAVE = 'gobuild:obras:v1';
 const CHAVE_USUARIO = 'gobuild:usuario';
 const CHAVE_EQUIPE = 'gobuild:equipe';
+const CHAVE_CLIENTES = 'gobuild:clientes:v1';
+const CHAVE_FORNECEDORES = 'gobuild:fornecedores:v1';
 let memoria = null; // reserva se o navegador bloquear o armazenamento
 
 // Se o conteúdo gravado estiver corrompido, guarda uma cópia antes de qualquer gravação nova,
@@ -35,6 +37,20 @@ function gravar(obras) {
   }
 }
 
+// Cadastros gerais (clientes, fornecedores): lista simples; erro de leitura vira lista vazia com backup.
+function lerLista(k) {
+  let t;
+  try { t = localStorage.getItem(k); } catch { return []; }
+  if (!t) return [];
+  try { const v = JSON.parse(t); return Array.isArray(v) ? v : []; } catch {
+    try { localStorage.setItem(`${k}:corrompido:${Date.now()}`, t); } catch { /* segue */ }
+    return [];
+  }
+}
+function gravarLista(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch { throw new Error('Não consegui gravar neste navegador (armazenamento bloqueado ou cheio).'); }
+}
+
 const lerSimples = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch { return padrao; } };
 const gravarSimples = (k, v) => { try { localStorage.setItem(k, v); } catch { /* preferência: não é crítico */ } };
 
@@ -50,6 +66,10 @@ export const store = {
   },
   // Depois do backup feito em ler(): libera o navegador para importar de novo.
   recomecar() { try { localStorage.removeItem(CHAVE); } catch { /* ignora */ } memoria = null; },
+  clientes: () => lerLista(CHAVE_CLIENTES),
+  gravarClientes: (v) => gravarLista(CHAVE_CLIENTES, v),
+  fornecedores: () => lerLista(CHAVE_FORNECEDORES),
+  gravarFornecedores: (v) => gravarLista(CHAVE_FORNECEDORES, v),
   usuario: () => lerSimples(CHAVE_USUARIO, ''),
   definirUsuario: (nome) => gravarSimples(CHAVE_USUARIO, nome),
   equipe: () => lerSimples(CHAVE_EQUIPE, 'diretoria'),

@@ -64,22 +64,35 @@ test('saldo: meta 5.000, realizado 2.000, comprometido 1.500 → saldo 1.500; pe
   assert.throws(() => realizarPedido(obra, 'p1'), /já é realizado/);
 });
 
-test('CV: trava na meta + tolerância; entre a meta e a trava só avisa a diretoria', () => {
+test('CV (regra de 14/12): acima da meta alerta; acima do custo trava', () => {
   const obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura() });
   const p = posicoes(obra).get('14.2.3'); // meta 280, custo 350
-  // tolerância de 5%: trava em 294
-  assert.equal(avaliarPedidoCV(p, R(280), 0.05).nivel, 'ok');
-  const alerta = avaliarPedidoCV(p, R(290), 0.05);
+  assert.equal(avaliarPedidoCV(p, R(280)).nivel, 'ok');
+  const alerta = avaliarPedidoCV(p, R(300));
   assert.equal(alerta.nivel, 'alerta');
+  assert.equal(alerta.faixa, 'acima-meta');
   assert.ok(alerta.avisar.includes('Marcelo'));
-  const trava = avaliarPedidoCV(p, R(295), 0.05);
+  assert.equal(avaliarPedidoCV(p, R(350)).nivel, 'alerta', 'no custo exato ainda não trava');
+  const trava = avaliarPedidoCV(p, R(351));
   assert.equal(trava.nivel, 'autorizacao');
-  assert.equal(trava.limiteTrava, R(294));
+  assert.equal(trava.faixa, 'estouro');
+  assert.equal(trava.limiteTrava, R(350));
   assert.deepEqual(trava.precisaAutorizacaoDe, ['Anderson', 'Pietro']);
-  // tolerância zero = trava exatamente na meta (o ideal do Pietro)
-  assert.equal(avaliarPedidoCV(p, R(281), 0).nivel, 'autorizacao');
-  // a trava nunca passa do custo cheio
-  assert.equal(avaliarPedidoCV(p, R(351), 0.5).limiteTrava, R(350));
+});
+
+test('faixas de meta e custo da ata de 14/12', async () => {
+  const { statusDaPosicao } = await import('../js/domain/obra.js');
+  const f = (c) => statusDaPosicao({ meta: R(1000), custo: R(1200), consumido: R(c) });
+  assert.equal(f(799), 'ok');           // abaixo de 80%: dentro da meta
+  assert.equal(f(800), 'perto');        // de 80% até a meta
+  assert.equal(f(1000), 'perto');
+  assert.equal(f(1001), 'bateu');       // até 5% acima da meta
+  assert.equal(f(1050), 'bateu');
+  assert.equal(f(1051), 'acima-meta');  // estourou a meta, até o custo
+  assert.equal(f(1200), 'acima-meta');
+  assert.equal(f(1201), 'estouro');     // prejuízo prevalece
+  // meta + 5% acima do custo: o custo manda
+  assert.equal(statusDaPosicao({ meta: R(1000), custo: R(1020), consumido: R(1030) }), 'estouro');
 });
 
 test('CA nunca trava, só sinaliza o desvio', () => {
@@ -118,6 +131,8 @@ test('flags de documento: leitura automática e troca manual, sem mexer no reali
   assert.equal(classificarDocumento('RPA 12'), 'provisorio');
   assert.equal(classificarDocumento('orçamento 33'), 'provisorio');
   assert.equal(classificarDocumento('comprovante pix'), 'provisorio');
+  // código zero = compra declarada sem nota (ata 14/12), fora da fila de espera por nota
+  for (const d of ['0', 'código zero', 'cod 0', 'sem nota', 'S/NF']) assert.equal(classificarDocumento(d), 'codigo-zero', d);
   let obra = criarObra({ nome: 'X', itens: itensPintura(), lancamentos: [
     { id: 'a', tipo: TIPO.REALIZADO, valor: R(100), documento: '', aplicacoes: [{ codigo: '14.2.3', valor: R(100) }] },
   ] });
@@ -151,7 +166,7 @@ test('avisos: destinatários configuráveis por obra, e-mail validado', async ()
   obra = definirDestinatarios(obra, [{ nome: 'Marcelo', email: 'Marcelo@Empresa.com.br' }, { nome: 'Fulano', email: '' }]);
   assert.equal(obra.avisos.destinatarios[0].email, 'marcelo@empresa.com.br');
   const p = posicoes(obra).get('14.2.3');
-  assert.deepEqual(avaliarPedidoCV(p, R(290), 0.05, nomesDosAvisos(obra)).avisar, ['Marcelo', 'Fulano']);
+  assert.deepEqual(avaliarPedidoCV(p, R(290), nomesDosAvisos(obra)).avisar, ['Marcelo', 'Fulano']);
   assert.throws(() => definirDestinatarios(obra, [{ nome: 'A', email: 'sem-arroba' }]), /inválido/);
   assert.throws(() => definirDestinatarios(obra, []), /pelo menos/);
 });
@@ -226,4 +241,81 @@ test('escopo: atualizar data e status registra quem', async () => {
   obra = definirEscopo(obra, '14.2.3', { status: 'contratado' }, 'Pietro');
   assert.equal(obra.escopo['14.2.3'].entrada, '2026-12-20', 'mantém a data');
   assert.throws(() => definirEscopo(obra, '14.2', { status: 'contratado' }, 'X'), /grupos/);
+});
+
+test('apropriar compra realizada marca item não iniciado como em andamento; contratado não muda', async () => {
+  const { escopoDoItem, definirEscopo } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura(), lancamentos: [
+    { id: 'a', tipo: TIPO.REALIZADO, valor: R(10), aplicacoes: [] },
+    { id: 'b', tipo: TIPO.REALIZADO, valor: R(10), aplicacoes: [] },
+  ] });
+  const cods = posicoes(obra); const [c1, c2] = [...cods.keys()].filter((c) => obra.itens.find((i) => i.codigo === c).folha);
+  assert.equal(escopoDoItem(obra, c1).status, 'nao-contratado');
+  obra = definirEscopo(obra, c2, { status: 'contratado' }, 'Pietro');
+  obra = apropriar(obra, 'a', [{ codigo: c1, valor: R(10) }], 'Ana');
+  obra = apropriar(obra, 'b', [{ codigo: c2, valor: R(10) }], 'Ana');
+  assert.equal(escopoDoItem(obra, c1).status, 'em-andamento');
+  assert.equal(escopoDoItem(obra, c1).automatico, true);
+  assert.equal(escopoDoItem(obra, c2).status, 'contratado');
+});
+
+test('entrada do escopo vem do cronograma (início + dia − 1) e o ajuste manual prevalece', async () => {
+  const { escopoDoItem, definirEscopo, definirCadastro } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', itens: itensPintura(), cronograma: [{ disciplina: '14', nome: 'PINTURA', diaInicio: 19, diaFim: 37 }] });
+  assert.deepEqual([escopoDoItem(obra, '14.2.3').entrada, escopoDoItem(obra, '14.2.3').diaCronograma], [null, 19]);
+  obra = definirCadastro(obra, { dataInicio: '2027-01-04' });
+  assert.equal(escopoDoItem(obra, '14.2.3').entrada, '2027-01-22');
+  assert.equal(escopoDoItem(obra, '14.2.3').origemEntrada, 'cronograma');
+  obra = definirEscopo(obra, '14.2.3', { entrada: '2027-02-01' }, 'Pietro');
+  assert.deepEqual([escopoDoItem(obra, '14.2.3').entrada, escopoDoItem(obra, '14.2.3').origemEntrada], ['2027-02-01', 'manual']);
+  obra = definirEscopo(obra, '14.2.3', { entrada: '' }, 'Pietro');
+  assert.equal(escopoDoItem(obra, '14.2.3').origemEntrada, 'cronograma', 'apagar a data volta ao cronograma');
+});
+
+test('compra cadastrada no app: apropriada na hora (com rateio) ou vai para apropriar', async () => {
+  const { registrarCompra, pendentes, totaisDaObra } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura() });
+  obra = registrarCompra(obra, { fornecedor: 'Tintas Sul', valor: R(100), documento: 'NF 55', formaPagamento: 'boleto', aplicacoes: [{ codigo: '14.2.3', valor: R(100) }] }, 'Ana');
+  assert.equal(posicoes(obra).get('14.2.3').realizado, R(100));
+  assert.equal(obra.lancamentos[0].statusDocumento, 'nf');
+  obra = registrarCompra(obra, { fornecedor: 'Ferragem', valor: R(40), documento: '0' }, 'Ana');
+  assert.equal(pendentes(obra).length, 1);
+  assert.equal(totaisDaObra(obra).porDocumento['codigo-zero'].valor, R(40));
+  assert.throws(() => registrarCompra(obra, { fornecedor: 'X', valor: R(10), aplicacoes: [{ codigo: '14.2.3', valor: R(9) }] }, 'Ana'), /soma|rateio|valor/i);
+  assert.throws(() => registrarCompra(obra, { fornecedor: '', valor: R(10) }, 'Ana'), /fornecedor/);
+  assert.throws(() => registrarCompra(obra, { fornecedor: 'X', valor: 0 }, 'Ana'), /maior que zero/);
+  assert.throws(() => registrarCompra(obra, { fornecedor: 'X', valor: R(1) }, ''), /quem/);
+});
+
+test('cadastro da obra e cabeçalho interno (BDI por natureza e redução)', async () => {
+  const { definirCadastro, cabecalhoDaObra } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', metaPct: 0.10, itens: [
+    { codigo: '1', descricao: 'G', folha: false, nivel: 1 },
+    { codigo: '1.1', descricao: 'a', folha: true, nivel: 2, custoMO: 1000, custoMat: 2000, custo: 3000, vendaMO: 1500, vendaMat: 2400, venda: 3900 },
+  ] });
+  const c = cabecalhoDaObra(obra);
+  assert.equal(c.nItens, 1);
+  assert.ok(Math.abs(c.bdiMO - 0.5) < 1e-9 && Math.abs(c.bdiMat - 0.2) < 1e-9);
+  assert.equal(c.reducao, 0.10);
+  obra = definirCadastro(obra, { tipo: 'restaurante', localTipo: 'shopping', local: 'Shopping Centro', cidade: 'Joinville', uf: 'sc', pavimentos: [{ nome: 'Térreo', area: '120.5' }] });
+  assert.equal(obra.cadastro.uf, 'SC');
+  assert.equal(obra.cadastro.pavimentos[0].area, 120.5);
+  assert.throws(() => definirCadastro(obra, { tipo: 'navio' }), /Tipo/);
+  assert.throws(() => definirCadastro(obra, { pavimentos: [{ nome: '', area: 1 }] }), /nome/);
+});
+
+test('cadastros gerais: fornecedor cadastrado junta os lançamentos de todas as obras', async () => {
+  const { criarFornecedor, criarCliente, fornecedoresGerais } = await import('../js/domain/cadastros.js');
+  const o1 = criarObra({ id: 'o1', nome: 'A', itens: itensPintura(), lancamentos: [{ id: 'x', tipo: TIPO.REALIZADO, fornecedor: 'Tintas Sul Ltda', documento: 'NF 1', valor: R(100), aplicacoes: [] }] });
+  const o2 = criarObra({ id: 'o2', nome: 'B', itens: itensPintura(), lancamentos: [{ id: 'y', tipo: TIPO.REALIZADO, fornecedor: 'TINTAS SUL - filial', documento: '', valor: R(50), aplicacoes: [] }] });
+  const f = criarFornecedor({ nome: 'Tintas Sul', documento: '12.345.678/0001-90' });
+  const g = fornecedoresGerais([o1, o2], [f]);
+  const ts = g.find((x) => x.cadastro);
+  assert.equal(ts.nome, 'Tintas Sul');
+  assert.equal(ts.total, R(150));
+  assert.equal(ts.obras.size, 2);
+  assert.equal(ts.semNF, R(50));
+  assert.throws(() => criarFornecedor({ nome: 'X', documento: '123' }), /CNPJ/);
+  assert.throws(() => criarCliente({ nome: '' }), /nome/);
+  assert.equal(criarCliente({ nome: 'Rede Y', email: 'A@B.COM' }).email, 'a@b.com');
 });

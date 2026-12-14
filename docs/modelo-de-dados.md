@@ -16,7 +16,7 @@ Itens e lançamentos só mudam através da obra. Invariantes garantidas no códi
 
 1. O rateio de um lançamento fecha com o valor do documento antes de gravar.
 2. Pedido aprovado compromete; compra registrada realiza; pagamento é outro contexto. A mesma compra nunca conta duas vezes.
-3. Pedido CV acima do limite de trava só passa com autorização nomeada. CA nunca trava.
+3. Pedido CV acima do custo (limite de trava) só passa com autorização nomeada; acima da meta só alerta. CA nunca trava.
 4. Código de item é único dentro da obra. Aplicação só em item folha, nunca em grupo.
 
 ## Três camadas de código
@@ -34,11 +34,15 @@ Na importação, cada item recebe uma classe sugerida (disciplina, grupo materia
 ## Entidades
 
 ```
-Obra            id, nome, metaPct, itens[], lancamentos[], verbasInternas[], avisos{destinatarios[]}, origem
+Obra            id, nome, metaPct, itens[], lancamentos[], verbasInternas[], avisos{destinatarios[]}, origem,
+                escopo{codigo: {entrada, status, automatico}}, cronograma[{disciplina, diaInicio, diaFim}],
+                cadastro{tipo, localTipo, local, cidade, uf, pavimentos[{nome, area}], dataInicio, clienteId}
+Cliente         id, nome, documento (CNPJ/CPF), contato, telefone, email   // cadastro geral
+Fornecedor      id, nome, chave, documento, categoria, contato, telefone, email   // cadastro geral
 ItemOrcamento   codigo (único na obra), descricao, nivel, folha, disciplina, natureza (material | mão de obra),
                 classePadrao, unidade, quantidade, custoMO, custoMat, custo, vendaMO, vendaMat, venda
-Lancamento      id, tipo (comprometido | realizado), origem, fornecedor, documento, statusDocumento,
-                valor, aplicacoes[], apropriadoPor, apropriadoEm, linhaPlanilha
+Lancamento      id, tipo (comprometido | realizado), origem (planilha | app), fornecedor, documento, statusDocumento,
+                valor, data, formaPagamento, aplicacoes[], apropriadoPor, apropriadoEm, registradoPor, linhaPlanilha
 Aplicacao       codigo (item folha), valor        // rateio: várias por lançamento, soma = valor
 ClassePadrao    id, disciplina, natureza, nome    // estável entre obras
 ProdutoNF       ncm, descricao, fornecedor, preçoUnitario, data, lancamentoId   // fase 2
@@ -56,6 +60,9 @@ Flag do lançamento; não muda comprometido nem realizado.
 | `nf` | NF, cupom fiscal (CF) ou fatura de locação (FT) |
 | `provisorio` | Orçamento, recibo, RPA, comprovante de Pix |
 | `sem-documento` | A origem não informa documento |
+| `codigo-zero` | Compra declarada sem nota fiscal; fora da fila de espera por nota |
+
+`provisorio` e `sem-documento` formam a fila "aguardando nota".
 
 Para mão de obra de terceiros, o documento válido será o contrato com medição aprovada (fase 3).
 

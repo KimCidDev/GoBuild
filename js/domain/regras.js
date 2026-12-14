@@ -6,18 +6,19 @@ export const REGRAS = {
   // (METAS X REALIZADO!E1). Este valor só é usado quando a planilha não informa.
   metaPctPadrao: 0.10,
 
-  // Pendência: "avisar perto do limite". Consumo ≥ 90% da meta = aviso.
-  pertoDoLimite: 0.90,
+  // Faixas de meta e custo (ata de 14/12):
+  //   abaixo de 80% da meta                → Dentro da meta (azul)
+  //   de 80% até a meta                     → Perto da meta (amarelo)
+  //   até 5% acima da meta, sem passar custo → Bateu meta (azul)
+  //   mais de 5% acima da meta, até o custo  → Estourou a meta (laranja)
+  //   acima do custo                        → Prejuízo (vermelho; prevalece sobre as outras)
+  pertoDoLimite: 0.80,
+  toleranciaMeta: 0.05,
 
-  // Trava do CV (Pietro, 11/12): o ideal é travar NA META. No começo do uso, uma tolerância
-  // pequena acima da meta serve de "buffer de sinalização" antes de travar.
-  //   até a meta                      → segue
-  //   da meta até meta + tolerância   → segue, e a diretoria é avisada
-  //   acima de meta + tolerância      → trava; precisa de autorização (Anderson ou Pietro)
-  // A trava nunca fica acima do custo cheio. Tolerância 0 = trava exatamente na meta.
-  // Compra CA nunca trava: registra, sinaliza o desvio e avisa a diretoria.
-  // Tolerância de 5% aprovada pelo Pietro para o começo (12/12). Pendência: quando zerar.
-  toleranciaTrava: 0.05,
+  // Trava (resumo consolidado de 14/12): acima da meta o sistema ALERTA; acima do CUSTO a compra
+  // nova (CV) trava e precisa de autorização. Em 11-12/12 o Pietro tinha falado em travar na meta + 5%;
+  // o documento de 14/12 mudou para o custo. Pendência: confirmar na revisão de 17/12 e como liberar exceções.
+  // Compra CA (já feita) nunca trava: registra, sinaliza o desvio e avisa a diretoria.
 
   autorizadores: ['Anderson', 'Pietro'],
   // Escopo de obra (aba STATUS CONTRATAÇÃO): dias até a data de entrada do item na obra.

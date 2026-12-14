@@ -127,3 +127,25 @@ test('aba STATUS CONTRATAÇÃO vira escopo da obra', () => {
   assert.deepEqual(r.proposta.escopo['14.2.3'].entrada, '2026-12-13');
   assert.equal(r.proposta.escopo['14.2.3'].status, 'nao-contratado');
 });
+
+test('cronograma: barras pintadas viram dia de entrada por disciplina; nomes diferentes casam por palavra', async () => {
+  const { importarCronograma } = await import('../js/import/planilha-padrao.js');
+  const grid = [
+    [null, 'Cronograma estimado de atividades'],
+    [null, null, 'DIA\n1-4', 'DIA\n5-9', 'DIA\n10-14'],
+    [null, 'PINTURA'],
+    [null, 'COMUNICAÇÃO VISUAL E MÁRMORES'],
+    [null, 'FINALIZAÇÕES'],
+    [null, 'DEMOLIÇÕES'],
+  ];
+  const preenchidas = new Set(['2,3', '2,4', '3,4', '4,2']); // demolições sem barra
+  const itens = [
+    { codigo: '3', descricao: 'DEMOLIÇÕES', nivel: 1, folha: false },
+    { codigo: '14', descricao: 'PINTURA', nivel: 1, folha: false },
+    { codigo: '16', descricao: 'GRANITOS/MÁRMORES', nivel: 1, folha: false },
+    { codigo: '17', descricao: 'COMUNICAÇÃO VISUAL', nivel: 1, folha: true },
+  ];
+  const r = importarCronograma({ grid, preenchidas }, itens);
+  assert.deepEqual(r.cronograma.map((c) => [c.disciplina, c.diaInicio, c.diaFim]), [['14', 5, 14], ['16', 10, 14], ['17', 10, 14]]);
+  assert.deepEqual(r.semPar, ['FINALIZAÇÕES']);
+});

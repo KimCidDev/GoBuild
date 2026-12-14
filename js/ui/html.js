@@ -9,7 +9,7 @@ export const lista = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).
 export const pct = (x) => `${(x * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 export const dataBR = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
 
-export const ROTULO_STATUS = { ok: 'Dentro da meta', perto: 'Perto da meta', 'acima-meta': 'Atenção', estouro: 'Prejuízo' };
+export const ROTULO_STATUS = { ok: 'Dentro da meta', perto: 'Perto da meta', bateu: 'Bateu meta', 'acima-meta': 'Estourou a meta', estouro: 'Prejuízo' };
 export const pill = (status, texto) => `<span class="pill s-${cls(status)}">${esc(texto ?? ROTULO_STATUS[status] ?? status)}</span>`;
 export const natPill = (natureza) => (natureza ? `<span class="nat nat-${cls(natureza)}">${esc(ROTULO_NATUREZA[natureza] ?? natureza)}</span>` : '');
 
