@@ -55,8 +55,12 @@ export function modBoletos(alvo, obra, ctx) {
   const b = semAcento(busca);
   const lista = comNF.filter((l) => etapaFinanceira(l) === filtro && (!b || semAcento(`${l.fornecedor} ${l.documento}`).includes(b)));
   alvo.innerHTML = `
-    <p class="mudo">Da NF recebida até a baixa. <strong>Financeiro OK</strong> = compra e NF conferem e o vencimento está lançado; não é pago nem apropriado. A data do pagamento só entra na baixa. Nota ainda não apropriada não bloqueia o financeiro.</p>
-    <div class="sugere"><span>🔒 A conferência do boleto (linha digitável, valor, vencimento, duplicidade e CNPJ de quem recebe × CNPJ do emitente da NF) é feita aqui, sem enviar nada. <strong>Dados conferidos não autoriza pagamento.</strong> Divergência nunca libera sozinha.</span></div>
+    <div class="card passos"><strong>Como funciona</strong> — cada compra com NF passa por 4 passos, da esquerda para a direita:
+      <ol><li><strong>Definir pagamento:</strong> boleto, Pix, cartão ou caixinha, e o vencimento.</li>
+        <li><strong>Boleto:</strong> pedir ao fornecedor, registrar o que chegou; o sistema confere se é verdadeiro (CNPJ de quem recebe = CNPJ da NF, valor, vencimento, sem duplicidade).</li>
+        <li><strong>Financeiro OK:</strong> está tudo certo para pagar (ainda não foi pago).</li>
+        <li><strong>Baixa:</strong> depois de pagar, informar a data do pagamento.</li></ol>
+      <span class="mudo peq">Não paga nada e não substitui o banco: é a lista de contas a pagar de cada obra. Nota ainda não apropriada não trava.</span></div>
     <div class="barra-ferr" style="flex-wrap:wrap">${seg('filtroFin', filtro, ABAS.map(([k, r]) => [k, `${r} (${c[k]})`]))}</div>
     <div class="barra-ferr"><input type="search" id="buscaFin" placeholder="Fornecedor ou nº da NF" value="${esc(busca)}" style="width:260px">
       <span class="mudo peq">${comNF.length} compras com NF recebida · ${semNF} ainda sem NF (ficam em Documentos das notas)</span></div>

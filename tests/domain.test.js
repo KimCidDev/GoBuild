@@ -124,7 +124,7 @@ test('flags de documento: leitura automática e troca manual, sem mexer no reali
   const { classificarDocumento, definirStatusDocumento } = await import('../js/domain/obra.js');
   assert.equal(classificarDocumento('549189'), 'nf');
   assert.equal(classificarDocumento('NF 123'), 'nf');
-  assert.equal(classificarDocumento(''), 'sem-documento');
+  assert.equal(classificarDocumento(''), 'codigo-zero', 'Pietro 19/12: sem documento na planilha entra como código zero');
   assert.equal(classificarDocumento('CF 411986'), 'nf', 'cupom fiscal conta como NF');
   assert.equal(classificarDocumento('FT 00054'), 'nf', 'fatura de locação conta como NF');
   assert.equal(classificarDocumento('recibo'), 'provisorio');
@@ -136,7 +136,7 @@ test('flags de documento: leitura automática e troca manual, sem mexer no reali
   let obra = criarObra({ nome: 'X', itens: itensPintura(), lancamentos: [
     { id: 'a', tipo: TIPO.REALIZADO, valor: R(100), documento: '', aplicacoes: [{ codigo: '14.2.3', valor: R(100) }] },
   ] });
-  assert.equal(totaisDaObra(obra).porDocumento['sem-documento'].valor, R(100));
+  assert.equal(totaisDaObra(obra).porDocumento['codigo-zero'].valor, R(100));
   assert.throws(() => definirStatusDocumento(obra, 'a', 'nf', 'Mariana'), /número da nota/);
   obra = definirStatusDocumento(obra, 'a', 'nf', 'Mariana', 'NF 881');
   const t = totaisDaObra(obra);
@@ -319,4 +319,58 @@ test('cadastros gerais: fornecedor cadastrado junta os lançamentos de todas as 
   assert.throws(() => criarFornecedor({ nome: 'X', documento: '123' }), /CNPJ/);
   assert.throws(() => criarCliente({ nome: '' }), /nome/);
   assert.equal(criarCliente({ nome: 'Rede Y', email: 'A@B.COM' }).email, 'a@b.com');
+});
+
+test('Pietro 19/12: escopo em lote com fornecedor contratado, premissa de meta editável', async () => {
+  const { definirEscopoEmLote, escopoDoItem, definirCadastro } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', metaPct: 0.10, itens: itensPintura() });
+  const cods = obra.itens.filter((i) => i.folha).map((i) => i.codigo).slice(0, 2);
+  obra = definirEscopoEmLote(obra, cods, { status: 'contratado', fornecedor: 'Pinturas Silva' }, 'Pietro');
+  assert.deepEqual(cods.map((c) => [escopoDoItem(obra, c).status, escopoDoItem(obra, c).fornecedor]), [['contratado', 'Pinturas Silva'], ['contratado', 'Pinturas Silva']]);
+  assert.throws(() => definirEscopoEmLote(obra, [], { status: 'contratado' }, 'Pietro'), /Selecione/);
+  const metaAntes = posicoes(obra).get('14.2.3').meta;
+  obra = definirCadastro(obra, { metaPct: 0.20 });
+  assert.ok(posicoes(obra).get('14.2.3').meta < metaAntes);
+  assert.throws(() => definirCadastro(obra, { metaPct: 1.2 }), /Redução/);
+});
+
+test('cronograma no sistema: tarefas, quadradinhos, arrastar, Go!/cliente e entrada do escopo', async () => {
+  const P = await import('../js/domain/planejamento.js');
+  const { escopoDoItem, definirCadastro } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', itens: itensPintura(), cronograma: [{ disciplina: '14', nome: 'PINTURA', diaInicio: 5, diaFim: 9 }] });
+  obra = definirCadastro(obra, { dataInicio: '2027-01-04' });
+  const p0 = P.planejamentoDe(obra);
+  assert.equal(p0.origem, 'planilha');
+  const t14 = p0.tarefas.find((t) => t.disciplina === '14');
+  assert.deepEqual(t14.dias, [5, 6, 7, 8, 9]);
+  assert.equal(escopoDoItem(obra, '14.2.3').entrada, '2027-01-08');
+  obra = P.marcarDias(obra, t14.id, [5, 6], false, 'Pietro');        // apaga dois quadradinhos
+  assert.equal(escopoDoItem(obra, '14.2.3').entrada, '2027-01-10');    // entrada acompanha o cronograma
+  obra = P.adicionarTarefa(obra, { nome: 'Mobiliário do cliente', responsavel: 'cliente' }, 'Pietro');
+  const nova = P.planejamentoDe(obra).tarefas.at(-1);
+  obra = P.marcarDias(obra, nova.id, [1, 2, 3, 4, 5, 6, 7], true, 'Pietro');
+  obra = P.moverTarefa(obra, nova.id, 0, 'Pietro');
+  assert.equal(P.planejamentoDe(obra).tarefas[0].nome, 'Mobiliário do cliente');
+  assert.equal(P.tarefasDaSemana(P.planejamentoDe(obra), 1).length, 2);
+  obra = P.definirPrazo(obra, 8, 'Pietro');
+  assert.ok(P.planejamentoDe(obra).tarefas.every((t) => t.dias.every((d) => d <= 8)));
+  assert.throws(() => P.adicionarTarefa(obra, { nome: '' }, 'Pietro'), /nome/);
+});
+
+test('apropriação rápida: cada nota pendente vai inteira para o item mais provável', async () => {
+  const { previaRapida, apropriarRapido } = await import('../js/domain/rapida.js');
+  const { pendentes } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', itens: itensPintura(), lancamentos: [
+    { id: 'h', tipo: TIPO.REALIZADO, fornecedor: 'Tintas Sul', valor: R(50), aplicacoes: [{ codigo: '14.2.3', valor: R(50) }] },
+    { id: 'p1', tipo: TIPO.REALIZADO, fornecedor: 'Tintas Sul', valor: R(80), aplicacoes: [] },
+    { id: 'p2', tipo: TIPO.REALIZADO, fornecedor: 'Fulano', valor: R(10), aplicacoes: [] },
+  ] });
+  const pv = previaRapida(obra);
+  assert.equal(pv.find((x) => x.l.id === 'p1').sugestao.codigo, '14.2.3');
+  assert.equal(pv.find((x) => x.l.id === 'p2').sugestao, null);
+  const r = apropriarRapido(obra, pv.filter((x) => x.sugestao).map((x) => ({ lancamentoId: x.l.id, codigo: x.sugestao.codigo })), 'Pietro');
+  assert.equal(r.feitas, 1);
+  assert.equal(pendentes(r.obra).length, 1);
+  assert.equal(r.obra.lancamentos.find((l) => l.id === 'p1').apropriacaoRapida, true);
+  assert.equal(posicoes(r.obra).get('14.2.3').realizado, R(130));
 });

@@ -13,7 +13,7 @@ Todas as regras ajustáveis ficam em `js/domain/regras.js`. Exemplos com número
 | Dentro da meta | abaixo de 80% da meta | azul |
 | Perto da meta | de 80% até a meta | amarelo |
 | Bateu meta | até 5% acima da meta, sem passar do custo | azul |
-| Estourou a meta | mais de 5% acima da meta, até o custo | laranja |
+| Meta estourada | mais de 5% acima da meta, até o custo | laranja |
 | Prejuízo | acima do custo (prevalece sobre as outras) | vermelho |
 
 Exemplo: item com custo 350 e meta a −20% = 280. Nota de 300 rateada com 100 neste item → realizado 100, saldo 180.
@@ -85,3 +85,13 @@ Lista de destinatários por obra (nome + e-mail da empresa), configurável na te
 - "Dados conferidos" **não autoriza pagamento**.
 - CPF e CNPJ validados com dígito verificador, incluindo o CNPJ alfanumérico (julho de 2026).
 - **Fase 2:** vínculo NF da SEFAZ × pedido com aprovação da Mariana, acompanhamento do e-mail, consulta oficial de CNPJ e DDA do banco.
+
+## Ajustes do Pietro (19/12, v0.7)
+
+- **Consumo em % da meta** no lugar da barra: 100% = meta; o custo cheio fica em 100/(1 − redução)% (ex.: 111% com redução de 10%); acima do custo é prejuízo. Legenda das faixas em ordem na tela de Meta.
+- **Documento:** "Código zero (sem nota)" e "Aguardando documento fiscal". Nota sem documento na planilha entra como **código zero** por enquanto (o Pietro revisa depois); obras já gravadas são convertidas na abertura, menos as que alguém já conferiu.
+- **Premissas editáveis** no Cadastro da obra: % de redução da meta (recalcula metas, faixas e disponível) e nome.
+- **Escopo:** seleção por checkbox (item, disciplina inteira ou tudo) e mudança em lote do status e do fornecedor contratado; coluna "Fornecedor contratado".
+- **Cronograma "batalha naval"** feito no sistema: uma linha por tarefa (começa com as disciplinas e as barras da planilha), um quadradinho por dia; clique ou arraste para pintar; visão diária ou semanal; tarefas da semana; prazo e início da obra; tarefa Go! ou Cliente; arrastar ⠿ para ordenar; adicionar e remover tarefas. A entrada do item no escopo = início + primeiro dia da tarefa da disciplina.
+- **Apropriação rápida** (para fechar obras antigas): cada nota pendente vai inteira para o item mais provável (histórico do fornecedor > código da planilha > descrição parecida), com prévia, seleção e nome de quem aprovou; fica marcada "⚡ rápida" e pode ser corrigida abrindo a nota.
+- **Contas a pagar** (antes "Boletos e pagamentos"), com os 4 passos explicados na própria tela.

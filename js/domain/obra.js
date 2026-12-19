@@ -124,7 +124,7 @@ export function urgenciaDoEscopo(reg, hoje = new Date()) {
   return 'em-dia';
 }
 
-export function definirEscopo(obra, codigo, { entrada, status }, quem) {
+export function definirEscopo(obra, codigo, { entrada, status, fornecedor }, quem) {
   const item = itemPorCodigo(obra, codigo);
   if (!item?.folha) throw new Error('Escopo só para itens (não grupos).');
   if (status && !Object.values(STATUS_CONTRATACAO).includes(status)) throw new Error('Status inválido.');
@@ -135,10 +135,18 @@ export function definirEscopo(obra, codigo, { entrada, status }, quem) {
     escopo: { ...(obra.escopo || {}), [codigo]: {
       entrada: entrada === undefined ? atual.entrada ?? null : entrada || null,
       status: status || atual.status || STATUS_CONTRATACAO.NAO,
+      fornecedor: fornecedor === undefined ? atual.fornecedor ?? '' : String(fornecedor).trim(), // quem foi contratado (Pietro, 19/12)
       atualizadoPor: String(quem || '').trim() || null,
       atualizadoEm: new Date().toISOString(),
     } },
   };
+}
+
+// Vários itens de uma vez (Pietro, 19/12: "seleciona a linha e muda tudo pra contratado").
+export function definirEscopoEmLote(obra, codigos, campos, quem) {
+  if (!String(quem || '').trim()) throw new Error('Informe quem está atualizando.');
+  if (!codigos.length) throw new Error('Selecione ao menos um item.');
+  return codigos.reduce((o, c) => definirEscopo(o, c, campos, quem), obra);
 }
 
 // Na primeira apropriação efetiva (compra realizada), item "não contratado" vira "em andamento".
@@ -166,11 +174,20 @@ export function cronogramaDaDisciplina(obra, codigo) {
   const disc = String(codigo).split('.')[0];
   return (obra.cronograma || []).find((c) => c.disciplina === disc) || null;
 }
+// Se o cronograma já foi feito/ajustado no sistema (obra.planejamento), ele manda; senão, vale o
+// que veio da aba CRONOGRAMA da planilha.
 export function entradaPeloCronograma(obra, codigo) {
-  const c = cronogramaDaDisciplina(obra, codigo);
-  if (!c) return { dia: null, data: null };
+  let dia = null;
+  if (obra.planejamento) {
+    const disc = String(codigo).split('.')[0];
+    const ts = obra.planejamento.tarefas.filter((t) => t.disciplina === disc && t.dias.length);
+    dia = ts.length ? Math.min(...ts.map((t) => t.dias[0])) : null;
+  } else {
+    dia = cronogramaDaDisciplina(obra, codigo)?.diaInicio ?? null;
+  }
+  if (dia == null) return { dia: null, data: null };
   const inicio = obra.cadastro?.dataInicio;
-  return { dia: c.diaInicio, data: inicio ? somarDias(inicio, c.diaInicio - 1) : null };
+  return { dia, data: inicio ? somarDias(inicio, dia - 1) : null };
 }
 // Escopo de um item com a entrada resolvida: ajuste manual > cronograma.
 export function escopoDoItem(obra, codigo) {
@@ -189,7 +206,13 @@ export function escopoDoItem(obra, codigo) {
 // ---------- Cadastro da obra (ata 14/12) ----------
 export const TIPOS_OBRA = { restaurante: 'Restaurante', 'loja-roupas': 'Loja de roupas', outro: 'Outro' };
 export const CADASTRO_VAZIO = { tipo: '', tipoOutro: '', localTipo: 'shopping', local: '', cidade: '', uf: '', pavimentos: [], dataInicio: null, clienteId: null };
+// Premissas editáveis depois de criar a obra (Pietro, 19/12: "clico pra criar a obra, depois vejo
+// que tem algo errado nas premissas e não sei voltar"): nome e % de redução da meta.
 export function definirCadastro(obra, dados) {
+  const { metaPct, ...resto } = dados;
+  if (metaPct !== undefined && (!Number.isFinite(metaPct) || metaPct < 0 || metaPct >= 1)) throw new Error('Redução da meta entre 0% e 99%.');
+  dados = resto;
+  if (metaPct !== undefined) obra = { ...obra, metaPct, metaPctOrigem: 'editado no cadastro' };
   const c = { ...CADASTRO_VAZIO, ...obra.cadastro, ...dados };
   if (c.tipo && !TIPOS_OBRA[c.tipo]) throw new Error('Tipo de obra inválido.');
   if (!['shopping', 'endereco'].includes(c.localTipo)) throw new Error('Local inválido.');
@@ -256,7 +279,11 @@ export function normalizarObra(obra) {
     cronograma: obra.cronograma || [],
     cadastro: { ...CADASTRO_VAZIO, ...(obra.cadastro || {}) },
     avisos: obra.avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
-    lancamentos: obra.lancamentos.map((l) => ({ ...l, statusDocumento: l.statusDocumento || classificarDocumento(l.documento) })),
+    lancamentos: obra.lancamentos.map((l) => {
+      // Obras gravadas antes de 19/12: nota sem documento que ninguém conferiu passa a código zero.
+      if (l.statusDocumento === STATUS_DOC.SEM && !String(l.documento ?? '').trim() && !l.documentoAlteradoPor) return { ...l, statusDocumento: STATUS_DOC.ZERO };
+      return { ...l, statusDocumento: l.statusDocumento || classificarDocumento(l.documento) };
+    }),
   };
 }
 
@@ -273,7 +300,9 @@ export const STATUS_DOC = {
 };
 // Ata 14/12: código zero = compra sem nota fiscal. É diferente de nota pendente e NÃO entra na fila
 // de espera por nota. Nota pendente = provisório ou sem documento informado.
-export const ROTULO_DOC = { nf: 'NF recebida', provisorio: 'Nota pendente · provisório', 'sem-documento': 'Nota pendente · sem documento', 'codigo-zero': 'Código zero (sem nota)' };
+// Rótulos do Pietro (19/12): "código zero (quando é sem nota)" e "aguardando documento fiscal".
+// Planilha sem documento entra como código zero por enquanto ("hoje coloca código zero, depois eu vejo").
+export const ROTULO_DOC = { nf: 'NF recebida', provisorio: 'Aguardando documento fiscal', 'sem-documento': 'Aguardando documento fiscal (sem registro)', 'codigo-zero': 'Código zero (sem nota)' };
 export const DICA_DOC = {
   nf: 'NF, cupom fiscal (CF) ou fatura de locação (FT)',
   provisorio: 'orçamento, recibo, RPA ou comprovante de Pix: falta a nota',
@@ -285,7 +314,7 @@ export const AGUARDANDO_NOTA = [STATUS_DOC.PROVISORIO, STATUS_DOC.SEM];
 // Leitura automática do que veio da planilha. Quem confere (Marcelo) pode trocar.
 export function classificarDocumento(documento) {
   const d = String(documento ?? '').trim();
-  if (!d) return STATUS_DOC.SEM;
+  if (!d) return STATUS_DOC.ZERO; // decisão do Pietro em 19/12 (antes: sem-documento)
   if (/^(0+|c[oó]d(igo)?\.?\s*(zero|0)|sem\s*(nota|nf)|s\/\s*(nota|nf))$/i.test(d)) return STATUS_DOC.ZERO;
   if (/^(nf|nfe|nf-e|nfs|nfse|nfs-e|nfc|nfce|nfc-e|cf|ft)?\s*[-:nº°.]*\s*\d[\d.\-/ ]*$/i.test(d)) return STATUS_DOC.NF;
   return STATUS_DOC.PROVISORIO;

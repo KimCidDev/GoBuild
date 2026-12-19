@@ -11,9 +11,9 @@ O Excel continua sendo a ferramenta de orçamento. O sistema só **importa** a p
 **Dentro da obra**, menu lateral com visão por equipe ("Ver como"):
 
 - **Obra:** painel e orçamento (visão interna, com valores).
-- **Engenharia:** escopo de obra (sem valores, para cotação) e cronograma (lido da planilha).
+- **Engenharia:** escopo de obra (sem valores, para cotação; mudança em lote e fornecedor contratado) e cronograma "batalha naval" feito no sistema.
 - **Suprimentos:** meta, curva ABC, medições (fase 3), apropriações (todas as compras + fila "para apropriar" + nova compra).
-- **Financeiro:** documentos das notas, boletos e pagamentos (v0.6), conciliação NF × pedido, banco e cartão (fase 2).
+- **Financeiro:** documentos das notas, contas a pagar (v0.6–v0.7), conciliação NF × pedido, banco e cartão (fase 2).
 - **Relatórios:** previsto × realizado por disciplina.
 - **Configurações:** cadastro da obra (tipo, local, cidade/UF, pavimentos, início, cliente), avisos, regras, verbas internas.
 

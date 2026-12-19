@@ -273,3 +273,34 @@ th.ord:hover, th.ord.on { color: var(--laranja-2, #c13a17); }
 .card.boleto { padding: 12px 14px; margin: 10px 0; }
 details.card summary { cursor: pointer; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+/* v0.7 — consumo em %, legenda, escopo em lote, cronograma batalha naval */
+.consumo { display: inline-block; min-width: 52px; text-align: right; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.legenda-faixas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--mudo); margin: 4px 0 10px; }
+.lote { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #fff7f3; border: 1px solid #f3c9b8; border-radius: 10px; padding: 8px 12px; margin: 8px 0; position: sticky; top: 0; z-index: 3; }
+.tab-escopo input.in-forn { width: 150px; }
+.bn-wrap { overflow-x: auto; border: 1px solid var(--linha, #e4e4ec); border-radius: 10px; background: #fff; }
+table.bn { border-collapse: separate; border-spacing: 0; font-size: 12px; }
+table.bn th, table.bn td { padding: 0; border-bottom: 1px solid #eef0f4; }
+table.bn .bn-nome { position: sticky; left: 0; background: #fff; z-index: 2; min-width: 240px; max-width: 280px; padding: 4px 8px; border-right: 1px solid #e4e4ec; }
+table.bn .bn-nome .linha-t { display: flex; align-items: center; gap: 6px; }
+table.bn .bn-nome input.nm { border: 0; background: transparent; font: inherit; width: 100%; padding: 2px; }
+table.bn .bn-nome input.nm:focus { outline: 1px solid var(--laranja, #E84621); border-radius: 4px; }
+table.bn .alca { cursor: grab; color: #aab; user-select: none; padding: 0 2px; }
+table.bn tr.arrastando { opacity: .4; }
+table.bn tr.alvo-drop td { border-top: 2px solid var(--laranja, #E84621); }
+table.bn th.dia { width: 26px; min-width: 26px; text-align: center; font-weight: 500; color: var(--mudo); padding: 3px 0; border-left: 1px solid #f2f2f6; }
+table.bn th.dia.semana-ini, table.bn td.q.semana-ini { border-left: 1px solid #c9ccd8; }
+table.bn th.dia.hoje { color: var(--laranja-2, #c13a17); font-weight: 700; }
+table.bn td.q { width: 26px; min-width: 26px; height: 26px; cursor: pointer; border-left: 1px solid #f2f2f6; }
+table.bn td.q:hover { background: #fde7df; }
+table.bn td.q.on { background: var(--laranja, #E84621); }
+table.bn tr.cliente td.q.on { background: #6b5bd2; }
+table.bn td.q.fds { background-color: #fafafc; }
+table.bn td.q.on.fds { filter: brightness(.92); }
+table.bn.semanal th.dia, table.bn.semanal td.q { width: 44px; min-width: 44px; }
+.resp { font-size: 11px; border-radius: 10px; padding: 1px 7px; border: 0; cursor: pointer; }
+.resp.go { background: #fde7df; color: #c13a17; } .resp.cliente { background: #ece9fb; color: #4b3cae; }
+.bn-leg { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.bn-leg i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+.card.passos ol { margin: 6px 0 6px 18px; padding: 0; } .card.passos li { margin: 2px 0; }
