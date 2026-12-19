@@ -291,14 +291,19 @@ export function classificarDocumento(documento) {
   return STATUS_DOC.PROVISORIO;
 }
 
-export function definirStatusDocumento(obra, lancamentoId, status, quem) {
+// NF recebida exige o número da nota (ata com a Mariana, 14/12). Se a nota já veio com número
+// (planilha, SEFAZ), aproveita; se não, pede. numeroNF opcional atualiza o documento.
+export function definirStatusDocumento(obra, lancamentoId, status, quem, numeroNF) {
   if (!Object.values(STATUS_DOC).includes(status)) throw new Error('Situação de documento inválida.');
   if (!quem || !String(quem).trim()) throw new Error('Informe quem está alterando.');
   return {
     ...obra,
-    lancamentos: obra.lancamentos.map((l) => (l.id === lancamentoId
-      ? { ...l, statusDocumento: status, documentoAlteradoPor: String(quem).trim(), documentoAlteradoEm: new Date().toISOString() }
-      : l)),
+    lancamentos: obra.lancamentos.map((l) => {
+      if (l.id !== lancamentoId) return l;
+      const documento = numeroNF != null && String(numeroNF).trim() ? String(numeroNF).trim() : l.documento;
+      if (status === STATUS_DOC.NF && !/\d/.test(String(documento ?? ''))) throw new Error('Para marcar NF recebida, informe o número da nota.');
+      return { ...l, documento, statusDocumento: status, documentoAlteradoPor: String(quem).trim(), documentoAlteradoEm: new Date().toISOString() };
+    }),
   };
 }
 
@@ -407,6 +412,7 @@ export function registrarCompra(obra, { data, fornecedor, documento = '', status
   if (formaPagamento && !FORMAS_PAGAMENTO[formaPagamento]) throw new Error('Forma de pagamento inválida.');
   const st = statusDocumento || classificarDocumento(documento);
   if (!Object.values(STATUS_DOC).includes(st)) throw new Error('Situação de documento inválida.');
+  if (st === STATUS_DOC.NF && !/\d/.test(String(documento))) throw new Error('Para marcar NF recebida, informe o número da nota.');
   if (aplicacoes.length) validarRateio(obra, valor, aplicacoes);
   const agora = new Date().toISOString();
   const q = String(quem).trim();

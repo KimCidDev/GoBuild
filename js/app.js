@@ -10,13 +10,15 @@ import {
 import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
 import { fornecedoresGerais } from './domain/cadastros.js';
 import { viewCapa, viewObras, viewOrcamentos, viewClientes, viewFornecedores } from './telas/capa.js';
+import { modBoletos, gavetaFinanceiro, contarFila } from './telas/financeiro.js';
+import { cnpjValido, normalizarDocumento } from './domain/financeiro.js';
 import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 import { REGRAS } from './domain/regras.js';
 import { semAcento } from './domain/texto.js';
 import { esc, cls, lista, pct, dataBR, ROTULO_STATUS, pill, natPill, seg, ligarSeg, ligarBusca, barra, baixarCSV } from './ui/html.js';
 
-const VERSAO = 'v0.5 · fase 1';
+const VERSAO = 'v0.6 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -260,8 +262,8 @@ const MODULOS = [
   ] },
   { grupo: 'Financeiro', equipes: ['diretoria', 'financeiro'], itens: [
     { id: 'documentos', rotulo: 'Documentos das notas' },
-    { id: 'conciliacao', rotulo: 'Conciliação banco e cartão', fase: '2' },
-    { id: 'vencimentos', rotulo: 'Contas a pagar e caixinha', fase: '2' },
+    { id: 'boletos', rotulo: 'Boletos e pagamentos', contadorFin: true },
+    { id: 'conciliacao', rotulo: 'Conciliação NF, banco e cartão', fase: '2' },
   ] },
   { grupo: 'Relatórios', equipes: ['diretoria', 'engenharia', 'suprimentos', 'financeiro'], itens: [
     { id: 'relatorio', rotulo: 'Previsto × realizado' },
@@ -272,11 +274,11 @@ const MODULOS = [
   ] },
 ];
 // Endereços antigos continuam funcionando.
-const ALIAS_MODULO = { lancamentos: 'apropriacoes', apropriar: 'apropriacoes' };
+const ALIAS_MODULO = { lancamentos: 'apropriacoes', apropriar: 'apropriacoes', vencimentos: 'boletos' };
 
 const EM_BREVE = {
   medicoes: { fase: 'Fase 3', texto: 'Contratos de mão de obra de terceiros com parcelas por medição.', itens: ['Contrato gerado a partir do escopo e das condições de pagamento', 'A equipe pede a liberação da parcela; o Anderson aprova (a IA nunca autoriza pagamento)', 'A medição aprovada vira o documento válido do pagamento (hoje é recibo ou nada)'], depende: 'Servidor, login e o modelo de contrato da Go!. Importância 5 de 10: depois do controle por obra.' },
-  conciliacao: { fase: 'Fase 2', texto: 'Conciliação bancária e de cartão de crédito, sem duplicar despesa.', itens: ['Banco: começar por OFX ou CSV do extrato; o sistema sugere os vínculos com pagamentos e recebimentos e a Mariana confere as diferenças', 'Cartão: conferir a compra contra a fatura e o pagamento da fatura contra o extrato', 'Avaliar a importação direta das notas da SEFAZ', 'Tirar o Conta Azul só depois de um fechamento completo testado com a Mariana e aprovado pelo contador'], depende: 'Servidor e a lista do contador: que dados, documentos e formatos ele recebe hoje.' },
+  conciliacao: { fase: 'Fase 2', texto: 'Conciliação da NF com o pedido, e bancária e de cartão de crédito, sem duplicar despesa.', itens: ['NF da SEFAZ que corresponde a uma compra já lançada vira vínculo, nunca compra nova. Par sugerido por fornecedor/CNPJ, valor aproximado e data; mais de um candidato vai para conferência', 'A Mariana aprova o vínculo NF × pedido, mesmo quando o sistema achou o par; só então fica Conciliado', 'Acompanhar as respostas do pedido de boleto no mesmo e-mail e consultar CNPJ em fonte oficial (situação cadastral não prova que a cobrança é legítima)', 'Verificar se o banco da Go! oferece API ou DDA (boletos registrados para o CNPJ da empresa)','Banco: começar por OFX ou CSV do extrato; o sistema sugere os vínculos com pagamentos e recebimentos e a Mariana confere as diferenças', 'Cartão: conferir a compra contra a fatura e o pagamento da fatura contra o extrato', 'Avaliar a importação direta das notas da SEFAZ', 'Tirar o Conta Azul só depois de um fechamento completo testado com a Mariana e aprovado pelo contador'], depende: 'Servidor e a lista do contador: que dados, documentos e formatos ele recebe hoje.' },
   vencimentos: { fase: 'Fase 2', texto: 'Compromisso, realização e pagamento como eventos separados.', itens: ['Boleto entra em contas a pagar pelo vencimento', 'Saldo da caixinha e do cartão de emergência com alerta de limite', 'Faturamento direto sem gerar conta a pagar da Go! (regra a definir)'], depende: 'Definir qual evento passa o valor para realizado (nota, recebimento ou medição) e os limites de caixinha e cartão.' },
 };
 
@@ -301,7 +303,9 @@ function viewObra(id, modulo) {
   const t = totaisDaObra(obra);
   const base = `#/obra/${encodeURIComponent(obra.id)}`;
   const atual = MODULOS.flatMap((g) => g.itens).find((i) => i.id === modulo);
-  const paraFornecedor = modulo === 'escopo'; // escopo vai para cotação: sem BDI, redução nem valores
+  const paraFornecedor = modulo === 'escopo';
+  const cf = contarFila(obra);
+  const filaFin = cf['a-solicitar'] + cf.recebido + cf['em-conferencia']; // escopo vai para cotação: sem BDI, redução nem valores
 
   app.innerHTML = `
     <div class="shell">
@@ -315,6 +319,7 @@ function viewObra(id, modulo) {
           ${g.itens.map((i) => `<a href="${base}/${i.id}" class="menu-item ${i.id === modulo ? 'ativo' : ''} ${i.fase ? 'futuro' : ''}">
             <span>${esc(i.rotulo)}</span>
             ${i.contador && t.nPendentes ? `<span class="cont">${t.nPendentes}</span>` : ''}
+            ${i.contadorFin && filaFin ? `<span class="cont">${filaFin}</span>` : ''}
             ${i.fase ? `<span class="fase">${esc(/^\d/.test(i.fase) ? `fase ${i.fase}` : i.fase)}</span>` : ''}</a>`).join('')}`).join('')}
         <a href="#/obras" class="menu-item menu-voltar">← Todas as obras</a>
         <a href="#/" class="menu-item menu-voltar">← Início</a>
@@ -337,6 +342,7 @@ function viewObra(id, modulo) {
     metas: () => abaMetas(alvo, obra, ps),
     apropriacoes: () => modApropriacoes(alvo, obra),
     documentos: () => modDocumentos(alvo, obra, t),
+    boletos: () => modBoletos(alvo, obra, ctxGaveta),
     relatorio: () => modRelatorio(alvo, obra, ps, t),
     cadastro: () => modCadastro(alvo, obra),
     config: () => modConfig(alvo, obra, ps),
@@ -392,7 +398,11 @@ function modVisao(alvo, obra, ps, t, equipe, base) {
       </tbody></table></div><a class="peq" href="#/fornecedores">cadastro geral de fornecedores →</a></div>
     </div>` : ''}
 
-    ${ver('financeiro') ? `<h2 class="sec">Financeiro</h2>${faixaDocumentos(obra, t)}` : ''}
+    ${ver('financeiro') ? `<h2 class="sec">Financeiro</h2>${faixaDocumentos(obra, t)}${(() => {
+      const c = contarFila(obra);
+      return `<div class="card kpi-card ${c['em-conferencia'] ? 'alerta' : ''}" data-ir="${base}/boletos" style="margin-top:12px"><div class="r">Boletos e pagamentos</div>
+        <div class="v">${c['em-conferencia']} em conferência</div><div class="d">${c['a-solicitar']} a solicitar · ${c.recebido} recebidos para conferir · ${c.pronto} prontos para Financeiro OK · ${c.ok} aguardando baixa · ${c.definir} sem forma de pagamento</div></div>`;
+    })()}` : ''}
     <p class="mudo peq">Tempo real: hoje os dados vêm da importação da planilha. Com o servidor (fase 2), este painel passa a se atualizar sozinho com as compras lançadas na obra e as NFs do financeiro.</p>`;
   alvo.querySelectorAll('[data-ir]').forEach((el) => el.addEventListener('click', () => ir(el.dataset.ir)));
   ligarFaixaDocumentos(alvo, base);
@@ -487,10 +497,19 @@ function modConfig(alvo, obra, ps) {
         <dt>Confere documentos</dt><dd>${esc(REGRAS.conferenteDocumentos)}</dd></dl>
         <p class="mudo peq">Mudanças de regra são feitas com o Kim, em <code>js/domain/regras.js</code>.</p></div>
     </div>
+    <div class="card"><h2>CNPJ da Go! (pagador dos boletos)</h2>
+      <div class="linha-doc"><input type="text" id="cnpjEmpresa" value="${esc(store.empresa().cnpj || '')}" placeholder="00.000.000/0000-00" style="width:220px"><button class="btn" id="salvaEmpresa">Salvar</button><span class="peq" id="msgEmpresa"></span></div>
+      <p class="mudo peq">Usado para conferir o pagador de cada boleto. Vale para todas as obras e fica só neste navegador.</p></div>
     ${blocoVerbasInternas(obra, ps) || '<div class="card mudo">Nenhum item marcado como verba interna.</div>'}
     <div class="card linha-acoes" style="justify-content:space-between"><span class="mudo peq">Origem: ${esc(obra.origem?.arquivo || '')}, importada ${dataBR(obra.criadaEm)}</span>
       <button class="btn btn-txt btn-perigo" id="excluir">Excluir obra deste navegador</button></div>`;
   document.getElementById('btnAvisos').onclick = () => gavetaAvisos(obra.id);
+  document.getElementById('salvaEmpresa').onclick = () => {
+    const v = document.getElementById('cnpjEmpresa').value;
+    const msg = document.getElementById('msgEmpresa');
+    if (v.trim() && !cnpjValido(v)) { msg.innerHTML = '<span class="neg">CNPJ inválido.</span>'; return; }
+    try { store.definirEmpresa({ cnpj: normalizarDocumento(v) }); msg.innerHTML = '<span class="ok-tag">✓ salvo</span>'; } catch (e) { msg.innerHTML = `<span class="neg">${esc(e.message)}</span>`; }
+  };
   ligarVerbasInternas(alvo, obra.id);
   document.getElementById('excluir').onclick = () => {
     if (!confirm(`Excluir "${obra.nome}" deste navegador? As apropriações feitas aqui se perdem. O Excel não é afetado.`)) return;
@@ -844,6 +863,7 @@ function abaLancamentos(alvo, obra) {
 const origemLanc = (l) => (l.origem === 'app' ? `app · ${dataCurta(l.data)}${l.registradoPor ? ` · ${esc(l.registradoPor)}` : ''}` : `NOTAS linha ${l.linhaPlanilha ?? '—'}`);
 
 // ---------- gavetas ----------
+const ctxGaveta = { abrirGaveta: (h) => abrirGaveta(h), fecharGaveta: () => fecharGaveta(), gravar: (o) => gravar(o), render: () => render(), ir: (h) => ir(h) };
 
 function abrirGaveta(html) {
   fecharGaveta();
@@ -988,7 +1008,9 @@ function gavetaApropriar(obraId, lancId) {
       </dl>
       <div class="linha-doc"><strong>Documento:</strong>
         <select id="selDoc">${Object.entries(ROTULO_DOC).map(([k, r]) => `<option value="${k}" ${l.statusDocumento === k ? 'selected' : ''}>${r} (${DICA_DOC[k]})</option>`).join('')}</select>
-        <button class="btn" id="salvaDoc">Salvar situação</button><span class="mudo peq" id="msgDoc">quem confere: ${esc(REGRAS.conferenteDocumentos)}</span></div>
+        <input type="text" id="numNF" value="${esc(l.documento || '')}" placeholder="Nº da NF" style="width:120px;${l.statusDocumento === 'nf' ? '' : 'display:none'}" aria-label="Número da NF">
+        <button class="btn" id="salvaDoc">Salvar situação</button>
+        ${l.statusDocumento === 'nf' ? '<button class="btn-txt peq" id="abreFin">abrir no financeiro →</button>' : ''}<span class="mudo peq" id="msgDoc">quem confere: ${esc(REGRAS.conferenteDocumentos)}</span></div>
       ${historico.length ? `<h3>Este fornecedor já foi lançado em</h3><div class="chips">${historico.map((h) => `<button class="chip" data-sug="${esc(h.codigo)}">${esc(rotulo(itemPorCodigo(obra, h.codigo)))} <span class="mudo">· ${h.n}×</span></button>`).join('')}</div>` : ''}
       ${sugestoes.length ? `<h3>${historico.length ? 'Outras sugestões' : 'Sugestões'}</h3><div class="chips">${sugestoes.slice(0, 10).map((c) => `<button class="chip" data-sug="${esc(c)}">${esc(rotulo(itemPorCodigo(obra, c)))}</button>`).join('')}</div>` : ''}
       <h3>Em qual item entra?</h3>
@@ -1004,9 +1026,13 @@ function gavetaApropriar(obraId, lancId) {
   const rateio = ligarRateio(g, obra, ps, () => l.valor, linhas, l.aplicacoes);
   const ler = rateio.ler;
   g.querySelector('#cancelaAp').onclick = fecharGaveta;
+  g.querySelector('#selDoc').onchange = (e) => { g.querySelector('#numNF').style.display = e.target.value === 'nf' ? '' : 'none'; };
+  g.querySelector('#abreFin')?.addEventListener('click', () => gavetaFinanceiro(obraId, l.id, ctxGaveta));
   g.querySelector('#salvaDoc').onclick = () => {
     const quem = lerQuem(g.querySelector('#quem'), g.querySelector('#msgDoc'), 'Preencha "Quem está apropriando" abaixo.');
-    if (!quem || !gravar(definirStatusDocumento(store.obter(obraId), l.id, g.querySelector('#selDoc').value, quem))) return;
+    let nova;
+    try { nova = definirStatusDocumento(store.obter(obraId), l.id, g.querySelector('#selDoc').value, quem, g.querySelector('#numNF').value); } catch (e) { g.querySelector('#msgDoc').innerHTML = `<span class="neg">${esc(e.message)}</span>`; return; }
+    if (!gravar(nova)) return;
     render();
     gavetaApropriar(obraId, l.id);
   };

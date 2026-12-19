@@ -264,3 +264,12 @@ th.ord:hover, th.ord.on { color: var(--laranja-2, #c13a17); }
 .dot.codigo-zero { background: #6b5bd2; }
 .s-codigo-zero { background: #ece9fb; color: #4b3cae; }
 @media (max-width: 700px) { .topo .sist { display: none; } .topo nav a { padding: 6px 6px; } }
+
+/* v0.6 — financeiro */
+.conf-lista { list-style: none; padding: 0; margin: 8px 0; font-size: 13px; }
+.conf-lista li { display: flex; gap: 8px; padding: 3px 0; }
+.conf-lista li span { font-weight: 700; width: 14px; flex: none; text-align: center; }
+.conf-lista .c-ok span { color: var(--ok); } .conf-lista .c-falha { color: var(--estouro); } .conf-lista .c-aviso span { color: var(--perto); }
+.card.boleto { padding: 12px 14px; margin: 10px 0; }
+details.card summary { cursor: pointer; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }

@@ -10,6 +10,7 @@ import { esc, pct, dataBR, ligarBusca } from '../ui/html.js';
 let busca = { clientes: '', fornecedores: '' };
 let editando = { clientes: null, fornecedores: null }; // id em edição, 'novo' ou null
 
+const fmtDoc = (c) => (c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c.length === 11 ? `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}` : c);
 const migalha = (titulo) => `<div class="mudo peq"><a href="#/">Início</a> › ${esc(titulo)}</div>`;
 
 // Resumo gerencial de uma obra (sugestão da ata para o painel geral: meta, realizado,
@@ -108,7 +109,7 @@ export function viewOrcamentos({ app, ir, importarArquivo }) {
 // ----- cadastros gerais (mesmo formulário para clientes e fornecedores) -----
 const CAMPOS = {
   clientes: [['nome', 'Nome / razão social'], ['documento', 'CNPJ ou CPF'], ['contato', 'Contato'], ['telefone', 'Telefone'], ['email', 'E-mail'], ['observacao', 'Observação']],
-  fornecedores: [['nome', 'Nome / razão social'], ['documento', 'CNPJ ou CPF'], ['categoria', 'Categoria (ex.: tintas, elétrica)'], ['contato', 'Contato'], ['telefone', 'Telefone'], ['email', 'E-mail'], ['observacao', 'Observação']],
+  fornecedores: [['nome', 'Razão social'], ['nomeFantasia', 'Nome fantasia'], ['documento', 'CNPJ ou CPF'], ['categoria', 'Categoria (ex.: tintas, elétrica)'], ['contato', 'Contato'], ['telefone', 'Telefone'], ['email', 'E-mail para pedir boleto'], ['observacao', 'Observação']],
 };
 
 function formulario(tipo, reg) {
@@ -148,7 +149,7 @@ export function viewClientes(ctx) {
       <button class="btn btn-pri" id="novoCad">+ Novo cliente</button></div>
     ${lista.length ? `<div class="tabela-wrap"><table>
       <thead><tr><th>Cliente</th><th>CNPJ/CPF</th><th>Contato</th><th>Telefone</th><th>E-mail</th><th class="num">Obras</th><th></th></tr></thead>
-      <tbody>${lista.map((c) => `<tr><td><strong>${esc(c.nome)}</strong></td><td class="mudo">${esc(c.documento)}</td><td>${esc(c.contato)}</td><td>${esc(c.telefone)}</td><td>${esc(c.email)}</td>
+      <tbody>${lista.map((c) => `<tr><td><strong>${esc(c.nome)}</strong></td><td class="mudo">${esc(fmtDoc(c.documento || ''))}</td><td>${esc(c.contato)}</td><td>${esc(c.telefone)}</td><td>${esc(c.email)}</td>
         <td class="num">${obras.filter((o) => o.cadastro?.clienteId === c.id).length || '<span class="mudo">—</span>'}</td>
         <td><button class="btn-txt peq" data-editar="${esc(c.id)}">editar</button></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="card vazio">Nenhum cliente cadastrado ainda.</div>'}`;
@@ -165,17 +166,17 @@ export function viewFornecedores(ctx) {
   const cadastrados = store.fornecedores();
   const todos = fornecedoresGerais(obras, cadastrados);
   const b = semAcento(busca.fornecedores);
-  const lista = todos.filter((f) => !b || semAcento(`${f.nome} ${f.cadastro?.categoria || ''} ${f.cadastro?.documento || ''}`).includes(b));
-  const emEdicao = editando.fornecedores === 'novo' ? {} : (cadastrados.find((c) => c.id === editando.fornecedores) || (editando.fornecedores?.startsWith('chave:') ? { nome: todos.find((f) => `chave:${f.chave}` === editando.fornecedores)?.nome } : null));
+  const lista = todos.filter((f) => !b || semAcento(`${f.nome} ${f.cadastro?.nome || ''} ${f.cadastro?.nomeFantasia || ''} ${f.cadastro?.categoria || ''} ${f.cadastro?.documento || ''}`).includes(b));
+  const emEdicao = editando.fornecedores === 'novo' ? {} : (cadastrados.find((c) => c.id === editando.fornecedores) || (editando.fornecedores?.startsWith('chave:') ? { nomeFantasia: todos.find((f) => `chave:${f.chave}` === editando.fornecedores)?.nome } : null));
   app.innerHTML = `${migalha('Fornecedores')}<h1>Fornecedores</h1>
     <p class="mudo">Cadastro geral + todos os nomes que aparecem nas compras das obras, juntados pelo nome. Com a leitura das NFs (fase 2), entra aqui o histórico de preço por produto entre fornecedores e obras.</p>
     ${emEdicao ? formulario('fornecedores', emEdicao) : ''}
-    <div class="barra-ferr"><input type="search" id="buscaFor" placeholder="Buscar fornecedor" value="${esc(busca.fornecedores)}" style="width:260px">
+    <div class="barra-ferr"><input type="search" id="buscaFor" placeholder="Razão social, fantasia ou CNPJ" value="${esc(busca.fornecedores)}" style="width:260px">
       <span class="mudo peq">${cadastrados.length} cadastrados · ${todos.length} no total</span>
       <button class="btn btn-pri" id="novoCad" style="margin-left:auto">+ Novo fornecedor</button></div>
     <div class="tabela-wrap"><table>
       <thead><tr><th>Fornecedor</th><th>Cadastro</th><th class="num">Obras</th><th class="num">Compras</th><th class="num">Total (R$)</th><th class="num">Sem NF (R$)</th><th></th></tr></thead>
-      <tbody>${lista.map((f) => `<tr><td><strong>${esc(f.nome)}</strong>${f.obras.size ? `<div class="mudo peq">${[...f.obras.values()].slice(0, 3).map(esc).join(', ')}${f.obras.size > 3 ? '…' : ''}</div>` : ''}</td>
+      <tbody>${lista.map((f) => `<tr><td><strong>${esc(f.nome)}</strong>${f.cadastro?.nomeFantasia && f.cadastro.nome !== f.cadastro.nomeFantasia ? `<div class="peq">${esc(f.cadastro.nome)}${f.cadastro.documento ? ` · ${esc(fmtDoc(f.cadastro.documento))}` : ''}</div>` : ''}${f.obras.size ? `<div class="mudo peq">${[...f.obras.values()].slice(0, 3).map(esc).join(', ')}${f.obras.size > 3 ? '…' : ''}</div>` : ''}</td>
         <td>${f.cadastro ? `<span class="pill s-nf">cadastrado</span> <span class="mudo peq">${esc(f.cadastro.categoria || '')}</span>` : '<span class="mudo peq">só nas compras</span>'}</td>
         <td class="num">${f.obras.size || '<span class="mudo">—</span>'}</td><td class="num">${f.n || '<span class="mudo">—</span>'}</td><td class="num">${f.total ? numero(f.total) : '<span class="mudo">—</span>'}</td>
         <td class="num ${f.semNF ? 'neg' : 'mudo'}">${f.semNF ? numero(f.semNF) : '—'}</td>

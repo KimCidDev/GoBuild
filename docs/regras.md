@@ -67,3 +67,21 @@ Lista de destinatários por obra (nome + e-mail da empresa), configurável na te
 - Erros que bloqueiam: aba de orçamento ausente, células com erro (#REF!) em valores, **códigos repetidos**.
 - Cronograma: barras pintadas da aba CRONOGRAMA, casadas com as disciplinas pelo nome (igual ou palavras em comum). Linhas sem disciplina correspondente viram aviso.
 - Avisos que não bloqueiam: item sem BDI, valor digitado no lugar da fórmula, coluna de material/mão de obra trocada, nota sem valor numérico.
+
+## Financeiro: da NF à baixa (ata com a Mariana, 14/12)
+
+- **NF recebida exige o número da nota.** Se já veio com número (planilha, SEFAZ), aproveita.
+- **Financeiro OK** = NF recebida com número + forma de pagamento + vencimento lançado (no boleto: todas as parcelas com "Dados conferidos" e soma igual ao valor da compra). Não é pago nem apropriado.
+- **Baixa** = data efetiva do pagamento (não pode ser futura). Só depois do Financeiro OK.
+- **Não apropriada** não bloqueia o financeiro.
+- **Fila de boletos:** a solicitar → solicitado → recebido → em conferência / dados conferidos. "Solicitar boleto" abre um e-mail para o contato cadastrado, para a Mariana revisar e enviar; o sistema registra quem pediu e quando.
+- **Conferência do boleto (no navegador):**
+  - linha digitável com os quatro dígitos verificadores;
+  - valor e vencimento lidos da própria linha (fator de vencimento com o recomeço de 22/02/2025);
+  - duplicidade em todas as obras;
+  - CNPJ do beneficiário = CNPJ do emitente da NF (é o dado decisivo; a UF do banco sozinha não prova fraude);
+  - pagador = CNPJ da Go!.
+- **Divergência nunca libera sozinha.** Só sai com confirmação registrada (quem, quando e por qual contato conhecido do fornecedor). Linha inválida ou duplicada não aceita confirmação.
+- "Dados conferidos" **não autoriza pagamento**.
+- CPF e CNPJ validados com dígito verificador, incluindo o CNPJ alfanumérico (julho de 2026).
+- **Fase 2:** vínculo NF da SEFAZ × pedido com aprovação da Mariana, acompanhamento do e-mail, consulta oficial de CNPJ e DDA do banco.

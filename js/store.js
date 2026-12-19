@@ -8,6 +8,7 @@ const CHAVE_USUARIO = 'gobuild:usuario';
 const CHAVE_EQUIPE = 'gobuild:equipe';
 const CHAVE_CLIENTES = 'gobuild:clientes:v1';
 const CHAVE_FORNECEDORES = 'gobuild:fornecedores:v1';
+const CHAVE_EMPRESA = 'gobuild:empresa:v1'; // CNPJ da Go! (pagador dos boletos); fica só no navegador
 let memoria = null; // reserva se o navegador bloquear o armazenamento
 
 // Se o conteúdo gravado estiver corrompido, guarda uma cópia antes de qualquer gravação nova,
@@ -70,6 +71,8 @@ export const store = {
   gravarClientes: (v) => gravarLista(CHAVE_CLIENTES, v),
   fornecedores: () => lerLista(CHAVE_FORNECEDORES),
   gravarFornecedores: (v) => gravarLista(CHAVE_FORNECEDORES, v),
+  empresa: () => { try { return JSON.parse(localStorage.getItem(CHAVE_EMPRESA) || '{}') || {}; } catch { return {}; } },
+  definirEmpresa: (e) => gravarLista(CHAVE_EMPRESA, e),
   usuario: () => lerSimples(CHAVE_USUARIO, ''),
   definirUsuario: (nome) => gravarSimples(CHAVE_USUARIO, nome),
   equipe: () => lerSimples(CHAVE_EQUIPE, 'diretoria'),

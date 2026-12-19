@@ -137,7 +137,8 @@ test('flags de documento: leitura automática e troca manual, sem mexer no reali
     { id: 'a', tipo: TIPO.REALIZADO, valor: R(100), documento: '', aplicacoes: [{ codigo: '14.2.3', valor: R(100) }] },
   ] });
   assert.equal(totaisDaObra(obra).porDocumento['sem-documento'].valor, R(100));
-  obra = definirStatusDocumento(obra, 'a', 'nf', 'Mariana');
+  assert.throws(() => definirStatusDocumento(obra, 'a', 'nf', 'Mariana'), /número da nota/);
+  obra = definirStatusDocumento(obra, 'a', 'nf', 'Mariana', 'NF 881');
   const t = totaisDaObra(obra);
   assert.equal(t.porDocumento.nf.valor, R(100));
   assert.equal(t.realizado, R(100), 'flag não muda o realizado');
@@ -308,7 +309,7 @@ test('cadastros gerais: fornecedor cadastrado junta os lançamentos de todas as 
   const { criarFornecedor, criarCliente, fornecedoresGerais } = await import('../js/domain/cadastros.js');
   const o1 = criarObra({ id: 'o1', nome: 'A', itens: itensPintura(), lancamentos: [{ id: 'x', tipo: TIPO.REALIZADO, fornecedor: 'Tintas Sul Ltda', documento: 'NF 1', valor: R(100), aplicacoes: [] }] });
   const o2 = criarObra({ id: 'o2', nome: 'B', itens: itensPintura(), lancamentos: [{ id: 'y', tipo: TIPO.REALIZADO, fornecedor: 'TINTAS SUL - filial', documento: '', valor: R(50), aplicacoes: [] }] });
-  const f = criarFornecedor({ nome: 'Tintas Sul', documento: '12.345.678/0001-90' });
+  const f = criarFornecedor({ nome: 'Tintas Sul', documento: '11.222.333/0001-81' });
   const g = fornecedoresGerais([o1, o2], [f]);
   const ts = g.find((x) => x.cadastro);
   assert.equal(ts.nome, 'Tintas Sul');

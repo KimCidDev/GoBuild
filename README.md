@@ -13,7 +13,7 @@ O Excel continua sendo a ferramenta de orçamento. O sistema só **importa** a p
 - **Obra:** painel e orçamento (visão interna, com valores).
 - **Engenharia:** escopo de obra (sem valores, para cotação) e cronograma (lido da planilha).
 - **Suprimentos:** meta, curva ABC, medições (fase 3), apropriações (todas as compras + fila "para apropriar" + nova compra).
-- **Financeiro:** documentos das notas, conciliação banco e cartão (fase 2), contas a pagar e caixinha (fase 2).
+- **Financeiro:** documentos das notas, boletos e pagamentos (v0.6), conciliação NF × pedido, banco e cartão (fase 2).
 - **Relatórios:** previsto × realizado por disciplina.
 - **Configurações:** cadastro da obra (tipo, local, cidade/UF, pavimentos, início, cliente), avisos, regras, verbas internas.
 
@@ -30,6 +30,7 @@ Telas internas mostram o cabeçalho com nº de itens, BDI de M.O., BDI de materi
 - **Situação do documento.** NF recebida; nota pendente (provisório ou sem documento), que forma a fila de espera por nota; ou código zero (compra sem nota, fora da fila). A situação não muda o realizado e pode ser corrigida por quem confere.
 - **Escopo e cronograma (v0.4–v0.5).** Data de entrada de cada item a partir do cronograma da planilha e do início da obra, com ajuste manual; status de contratação; primeira compra apropriada marca "em andamento".
 - **Compra direto no app (v0.5).** Sem Excel nem WhatsApp, ligada à obra e ao item, com rateio.
+- **Boletos e pagamentos (v0.6).** Da NF recebida até a baixa, com Financeiro OK separado de pago e de apropriado, fila de boletos e conferência antifraude feita no navegador (linha digitável, valor, vencimento, duplicidade, CNPJ do beneficiário × emitente da NF).
 - **Verbas internas (v0.2).** Um item como o 1.1.6 Comercial pode sair da meta de compras e aparecer à parte, sem mexer no orçamento. Itens vendidos sem BDI aparecem como sugestão; quem decide é o Pietro.
 
 Fora desta fase: WhatsApp (fase 2), financeiro, contas a pagar e caixa.
@@ -50,7 +51,7 @@ Nesta fase **não há servidor**. O `.xlsx` é lido no próprio navegador (Sheet
 js/domain/     regras de negócio (sem interface): obra, saldo, rateio, sugestões, texto, regras provisórias
 js/import/     leitura do Excel e importador da planilha padrão
 js/ui/html.js  peças de HTML com escape (toda saída de texto passa por esc)
-js/telas/      capa geral, obras, orçamentos, clientes e fornecedores
+js/telas/      capa geral, obras, orçamentos, clientes e fornecedores; boletos e pagamentos
 js/store.js    gravação no navegador (avisa se não conseguir gravar; guarda cópia se os dados corromperem)
 js/app.js      telas
 tests/         testes com os exemplos do Pietro e uma planilha sintética no mesmo layout

@@ -38,11 +38,13 @@ Obra            id, nome, metaPct, itens[], lancamentos[], verbasInternas[], avi
                 escopo{codigo: {entrada, status, automatico}}, cronograma[{disciplina, diaInicio, diaFim}],
                 cadastro{tipo, localTipo, local, cidade, uf, pavimentos[{nome, area}], dataInicio, clienteId}
 Cliente         id, nome, documento (CNPJ/CPF), contato, telefone, email   // cadastro geral
-Fornecedor      id, nome, chave, documento, categoria, contato, telefone, email   // cadastro geral
+Fornecedor      id, nome (razão social), nomeFantasia, chaves[], documento, categoria, contato, telefone, email (pedido de boleto)   // cadastro geral
 ItemOrcamento   codigo (único na obra), descricao, nivel, folha, disciplina, natureza (material | mão de obra),
                 classePadrao, unidade, quantidade, custoMO, custoMat, custo, vendaMO, vendaMat, venda
 Lancamento      id, tipo (comprometido | realizado), origem (planilha | app), fornecedor, documento, statusDocumento,
-                valor, data, formaPagamento, aplicacoes[], apropriadoPor, apropriadoEm, registradoPor, linhaPlanilha
+                valor, data, formaPagamento, aplicacoes[], apropriadoPor, apropriadoEm, registradoPor, linhaPlanilha,
+                cnpjEmitente, vencimento, cobranca{solicitadoEm, solicitadoPor, para}, boletos[], pagamento{estado, okPor, dataPagamento, baixaPor}
+Boleto          id, parcela, valor, vencimento, linhaDigitavel, cnpjBeneficiario, cnpjPagador, conferencia{resultado, itens[], confirmadoManual}
 Aplicacao       codigo (item folha), valor        // rateio: várias por lançamento, soma = valor
 ClassePadrao    id, disciplina, natureza, nome    // estável entre obras
 ProdutoNF       ncm, descricao, fornecedor, preçoUnitario, data, lancamentoId   // fase 2
