@@ -391,3 +391,5 @@ body.fora .rodape { display: none; }
   .menu-lista > summary::-webkit-details-marker { display: none; }
   .conteudo { min-width: 0; }
 }
+
+.pasta-ok { background: var(--ok-bg); color: var(--ok); border-radius: 8px; padding: 8px 12px; }

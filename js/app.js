@@ -14,7 +14,8 @@ import { modBoletos, gavetaFinanceiro, contarFila } from './telas/financeiro.js'
 import { nuvemLigada, prepararNuvem } from './nuvem/entrada.js';
 import { telaComparacao } from './telas/atualizar.js';
 import { aplicarOrcamento } from './domain/versao-orcamento.js';
-import { viewNotas } from './telas/notas.js';
+import { viewNotas, guardarXmls } from './telas/notas.js';
+import { observarPasta } from './ui/pasta-notas.js';
 import { viewCopia, baixarObra } from './telas/copia.js';
 import { viewCaptador } from './telas/captador.js';
 import { gavetaRecado } from './telas/recado.js';
@@ -76,8 +77,15 @@ window.addEventListener('hashchange', () => { if (aberto) render(); });
 // Primeiro desenho só depois que o módulo inteiro carregou (menus e constantes definidos mais abaixo).
 // Com o banco da Go! ligado, só depois de a pessoa entrar.
 let aberto = false, telaVelha = false;
-const abrir = () => { aberto = true; render(); };
+let observando = false;
+const abrir = () => { aberto = true; render(); if (!observando) { observando = true; observarNotas(); } };
 queueMicrotask(() => { if (nuvemLigada()) prepararNuvem({ app, aoEntrar: abrir, aoFechar: () => { aberto = false; fecharGaveta(); }, aoMudar: atualizarTela, ctxGaveta }); else abrir(); });
+// Notas que o captador salvou entram sozinhas. Só redesenha onde elas aparecem, e nunca com janela aberta ou
+// alguém digitando.
+function observarNotas() { observarPasta(async (arquivos) => (await guardarXmls(arquivos)).resumo.novas, () => {
+  const tela = location.hash.replace(/^#\/?/, '').split('/')[0];
+  if (aberto && ['', 'notas'].includes(tela) && !document.getElementById('gaveta') && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) render();
+}); }
 ligarOrdenacao();
 
 // Chegou mudança de outra pessoa: redesenha, mas nunca por cima de quem está digitando ou com uma janela aberta.

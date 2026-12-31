@@ -11,18 +11,25 @@ O QUE PRECISA
 
 COMO USAR
 1. Extraia o ZIP numa pasta (ex.: Documentos\GoBuild-captador).
-2. Dois cliques em "Captar notas.cmd". Na primeira vez ele pergunta o CNPJ.
+2. Dois cliques em "Ligar busca automatica.cmd". Na primeira vez ele pergunta o CNPJ e ja faz uma busca.
    Se o Windows avisar que o arquivo veio da internet: Mais informacoes > Executar assim mesmo.
-3. As notas ficam em Documentos\GoBuild-Notas\XML\ano-mes, pelo mes de emissao da nota.
-4. No sistema: Notas fiscais > Ler a pasta das notas > escolha essa pasta.
-Rode uma vez por dia. A SEFAZ exige 1 hora entre uma busca e outra.
+3. Se a busca deu certo, ele passa a buscar sozinho a cada 2 horas, enquanto o computador estiver
+   ligado e com o mesmo usuario conectado. Se estava desligado na hora, busca quando voltar.
+4. As notas ficam em Documentos\GoBuild-Notas\XML\ano-mes, pelo mes de emissao da nota.
+5. No sistema (Chrome ou Edge): Notas fiscais > Ligar a pasta das notas > escolha GoBuild-Notas\XML.
+   Depois disso, as notas novas entram sozinhas sempre que o sistema estiver aberto.
+
+Para parar: "Desligar busca automatica.cmd". Para buscar a mao: "Captar notas.cmd", com pelo menos
+1 hora entre uma busca e outra (regra da SEFAZ).
+O que aconteceu em cada busca fica em Documentos\GoBuild-Notas\captador-log.txt.
+Certificado em cartao ou token pode pedir a senha a cada busca: nesse caso, busque a mao.
 
 RESUMO E NOTA COMPLETA
 A SEFAZ entrega primeiro so um RESUMO das NF-e: fornecedor, valor, data e chave. Ja da para achar a compra.
 O XML completo (itens e vencimentos) so e liberado depois da "Ciencia da Operacao", um registro
 de que a empresa sabe que a nota existe. Ela nao aceita nem confirma a compra, mas e um registro
 fiscal: so ligue depois do OK da Mariana e do contador. Para ligar, abra o Prompt nesta pasta e rode:
-    "Captar notas.cmd" -DarCiencia
+    "Ligar busca automatica.cmd" -DarCiencia
 
 PRAZOS (Ajuste SINIEF 07/2005, mudou em 1/6/2026)
 - Ciencia: ate 10 dias depois da autorizacao da nota.
@@ -47,4 +54,5 @@ ANTES DE CANCELAR O CONTA AZUL
 
 SITUACAO DO TESTE
 Testado com uma SEFAZ simulada (certificado, lotes, bloqueio, ciencia, resposta final e assinatura).
+A busca automatica foi testada com o Agendador do Windows imitado.
 Falta o teste com o certificado de verdade, no computador da Go!.

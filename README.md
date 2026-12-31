@@ -4,7 +4,7 @@ Sistema interno da Go! Build Engenharia: o orçamento aprovado em Excel vira, nu
 
 O Excel continua sendo a ferramenta de orçamento. O sistema só **importa** a planilha e nunca a substitui.
 
-## Estrutura do app (v0.8.2)
+## Estrutura do app (v0.8.3)
 
 **Capa geral:** Obras (painel geral: meta, realizado, comprometido, disponível e desvios por obra), Orçamentos (importar a planilha aprovada), Notas fiscais (XMLs da empresa toda, ligados às compras), Clientes e Fornecedores (cadastros gerais, sem duplicar por obra), Cópia e treino.
 
@@ -39,6 +39,7 @@ Telas internas mostram o cabeçalho com nº de itens, BDI de M.O., BDI de materi
 - **Curva S (v0.8).** Previsto (linha de base congelada) × executado (informado por disciplina) × gasto, em % da meta.
 - **Saldo para a obra (v0.8).** Mensagem pronta para o WhatsApp com o que passou, o que está acabando e o que ainda pode comprar. Sem custo, venda ou BDI.
 - **Planilha atualizada (v0.8.1).** Trazer a planilha de novo atualiza a mesma obra: mostra o que mudou e mantém as compras.
+- **Notas sozinhas (v0.8.3).** O captador busca na SEFAZ a cada 2 horas e o app lê a pasta sem clique. Uma pessoa aprova a ligação com a compra.
 - **Uma visão por pessoa (v0.8.2).** Cada papel tem o próprio menu e uma lista "Para hoje". Compras e obra não vê preço de venda nem BDI.
 - **Curva ABC com contratação (v0.8.2).** Status e fornecedor por item, e o filtro do que falta contratar.
 - **Fechamento com o contador e resposta final das notas (v0.8.2).** Lista do mês em CSV, pasta por mês de emissão e envio da resposta pelo captador, desligado até o OK do contador.

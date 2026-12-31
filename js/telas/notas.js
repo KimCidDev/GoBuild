@@ -8,6 +8,7 @@ import { brl, numero } from '../domain/dinheiro.js';
 import { semAcento } from '../domain/texto.js';
 import { store } from '../store.js';
 import { esc, seg, ligarSeg, ligarBusca, dataCurta, dataBR, fmtDoc, pill } from '../ui/html.js';
+import { podeLigarPasta, situacaoDaPasta, ligarPasta, continuarPasta, desligarPasta, lerPasta } from '../ui/pasta-notas.js';
 import { blocoFechamento, ligarFechamento, respostaNaGaveta, ligarRespostaNaGaveta } from './notas-mes.js';
 
 let filtro = 'conferir', busca = '', recado = '';
@@ -25,6 +26,24 @@ async function lerArquivo(f) {
   const inicio = String.fromCharCode(...b.slice(0, 120));
   const cod = /encoding=["'](iso-8859-1|windows-1252|latin1)["']/i.test(inicio) ? 'windows-1252' : 'utf-8';
   return lerNota(new TextDecoder(cod).decode(b));
+}
+
+// Lê os XMLs e guarda o que é novo. Usado pela tela e pelo observador da pasta.
+export async function guardarXmls(xmls) {
+  const docs = [], falhas = [];
+  for (const f of xmls) { try { docs.push(await lerArquivo(f)); } catch (e) { falhas.push([f.name, e.message]); } }
+  const { caixa, resumo } = receberNotas(store.notas(), docs);
+  if (docs.length) store.gravarNotas(caixa);
+  return { docs, falhas, resumo };
+}
+
+// Situação da busca automática, no alto da tela.
+function blocoPasta() {
+  if (!podeLigarPasta()) return '<button class="btn" id="pastaXml">📁 Ler a pasta das notas</button>';
+  const s = situacaoDaPasta();
+  if (s.tipo === 'ligada') return `<span class="pasta-ok">✓ Lendo sozinho a pasta <strong>${esc(s.nome)}</strong> <span class="mudo peq">última leitura ${dataBR(s.em)}</span></span> <button class="btn-txt peq" id="pastaAgora">ler agora</button> <button class="btn-txt peq" id="pastaDesliga">desligar</button>`;
+  if (s.tipo === 'pedir') return `<button class="btn btn-pri" id="pastaContinua">▶ Continuar lendo a pasta ${esc(s.nome)}</button><span class="mudo peq">O navegador pede a permissão. Escolha “Permitir em todas as visitas” para não perguntar de novo.</span>`;
+  return `<button class="btn btn-pri" id="pastaLiga">📁 Ligar a pasta das notas</button><span class="mudo peq">Uma vez só. Depois o sistema lê as notas novas sozinho.</span>${s.tipo === 'erro' ? `<span class="neg peq">${esc(s.mensagem)}</span>` : ''}`;
 }
 
 // Arrastar uma pasta: percorre as subpastas.
@@ -77,7 +96,7 @@ export function viewNotas({ app, gaveta, ir, voltar }) {
     <p class="mudo">As notas emitidas contra o CNPJ da Go!, sem passar pelo Conta Azul. O sistema lê o XML, acha a compra que já foi lançada e a Mariana aprova. Ligar a nota não muda o gasto.</p>
     ${temTreino ? `<label class="sugere" style="cursor:pointer;margin:0 0 12px"><input type="checkbox" id="modoTreino" ${treino ? 'checked' : ''}> <span><strong>Modo treino</strong>: ligar as notas só às obras de treino. ${treino ? 'Nada aqui vale para as obras de verdade.' : ''}</span></label>` : ''}
     <label class="solta solta-menor" id="soltaXml"><strong>Trazer notas (XML)</strong><span class="mudo">Arraste os arquivos ou a pasta inteira aqui, ou clique para escolher os arquivos</span><input type="file" id="arqXml" accept=".xml,text/xml" multiple hidden></label>
-    <div class="linha-acoes" style="justify-content:flex-start;margin:8px 0 12px"><button class="btn" id="pastaXml">📁 Ler a pasta das notas</button><input type="file" id="inPasta" webkitdirectory multiple hidden>
+    <div class="linha-acoes" style="justify-content:flex-start;margin:8px 0 12px">${blocoPasta()}<input type="file" id="inPasta" webkitdirectory multiple hidden>
       <a class="peq" href="#/captador">Como buscar as notas na SEFAZ →</a></div>
     ${cnpj ? '' : '<div class="linha-doc"><span class="peq"><strong>CNPJ da Go!</strong> para conferir se a nota é mesmo da empresa:</span><input type="text" id="cnpjGo" placeholder="00.000.000/0000-00" style="width:190px"><button class="btn" id="salvaCnpjGo">Salvar</button><span class="peq" id="msgCnpjGo"></span></div>'}
     <div id="msgXml">${recado}</div>
@@ -102,10 +121,8 @@ export function viewNotas({ app, gaveta, ir, voltar }) {
     const msg = document.getElementById('msgXml');
     if (!xmls.length) { msg.innerHTML = '<div class="erros">Nenhum arquivo .xml encontrado.</div>'; return; }
     msg.innerHTML = `<p class="mudo">Lendo ${xmls.length} arquivo(s)…</p>`;
-    const docs = [], falhas = [];
-    for (const f of xmls) { try { docs.push(await lerArquivo(f)); } catch (e) { falhas.push([f.name, e.message]); } }
-    const { caixa: nova, resumo: r } = receberNotas(store.notas(), docs);
-    try { store.gravarNotas(nova); } catch (e) { msg.innerHTML = `<div class="erros">${esc(e.message)}</div>`; return; }
+    let docs, falhas, r;
+    try { ({ docs, falhas, resumo: r } = await guardarXmls(xmls)); } catch (e) { msg.innerHTML = `<div class="erros">${esc(e.message)}</div>`; return; }
     const outroDest = cnpj ? docs.filter((d) => d.destinatario?.documento && d.destinatario.documento !== normalizarDocumento(cnpj) && d.emitente.documento !== normalizarDocumento(cnpj)).length : 0;
     recado = `<div class="resumo-conf ok" style="flex-wrap:wrap">✓ ${r.novas} nota(s) nova(s)${r.completadas ? ` · ${r.completadas} completada(s)` : ''}${r.repetidas ? ` · ${r.repetidas} já estavam aqui` : ''}${r.canceladas ? ` · ${r.canceladas} cancelada(s)` : ''}</div>
       ${outroDest ? `<div class="sugere"><span>${outroDest} nota(s) têm outro destinatário (não é o CNPJ da Go!). Pode ser faturamento direto: confira antes de ligar.</span></div>` : ''}
@@ -115,7 +132,9 @@ export function viewNotas({ app, gaveta, ir, voltar }) {
   const solta = document.getElementById('soltaXml'), arq = document.getElementById('arqXml'), pasta = document.getElementById('inPasta');
   arq.onchange = () => receber([...arq.files]);
   pasta.onchange = () => receber([...pasta.files]);
-  document.getElementById('pastaXml').onclick = () => pasta.click();
+  const naPasta = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = async () => { try { await fn(); } catch (e) { document.getElementById('msgXml').innerHTML = `<div class="erros">${esc(e.message)}</div>`; } }; };
+  naPasta('pastaXml', () => pasta.click()); naPasta('pastaLiga', ligarPasta); naPasta('pastaContinua', continuarPasta); naPasta('pastaAgora', lerPasta);
+  naPasta('pastaDesliga', () => (confirm('Parar de ler a pasta sozinho? As notas que já entraram continuam aqui.') ? desligarPasta() : null));
   solta.addEventListener('dragover', (e) => { e.preventDefault(); solta.classList.add('arrastando'); });
   solta.addEventListener('dragleave', () => solta.classList.remove('arrastando'));
   solta.addEventListener('drop', async (e) => { e.preventDefault(); solta.classList.remove('arrastando'); receber(await arquivosDoArraste(e.dataTransfer)); });
