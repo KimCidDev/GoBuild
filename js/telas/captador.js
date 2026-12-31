@@ -12,8 +12,9 @@ export function viewCaptador({ app }) {
       </div>
       <div><div class="card"><h2>Resumo ou nota completa?</h2>
         <p class="peq">Das notas de produto, a SEFAZ entrega primeiro só um <strong>resumo</strong>: fornecedor, valor, data e chave. Já dá para achar a compra. Os itens e os vencimentos só vêm depois da <strong>Ciência da Operação</strong>, um registro de que a empresa sabe que a nota existe.</p>
-        <p class="peq">A Ciência não confirma a compra, mas é um registro fiscal. Por isso vem <strong>desligada</strong>: ligar é decisão da Mariana com o contador.</p></div>
+        <p class="peq">A Ciência não confirma a compra, mas é um registro fiscal. Por isso vem <strong>desligada</strong>: ligar é decisão da Mariana com o contador.</p>
+        <p class="peq">Quem registra a Ciência fica obrigado a dar a <strong>resposta final em até 90 dias</strong> da autorização da nota (eram 180 até maio de 2026): confirmar, desconhecer ou informar que a operação não aconteceu. Este programa ainda não envia essa resposta. Uma nota estranha precisa ser contestada nesse prazo: depois dele, vale como confirmada.</p></div>
       <div class="card"><h2>Antes de sair do Conta Azul</h2>
-        <ul class="peq" style="padding-left:18px;margin:0"><li>Baixar os XMLs antigos: a SEFAZ só entrega os últimos 90 dias.</li><li>Não deixar os dois buscando juntos: dividem o mesmo limite e a SEFAZ bloqueia por 1 hora.</li><li>Confirmar com o contador o que ele recebe de lá hoje.</li><li>Fechar um mês inteiro pelos dois e comparar.</li></ul></div></div>
+        <ul class="peq" style="padding-left:18px;margin:0"><li>Baixar os XMLs antigos: a SEFAZ só entrega os últimos 90 dias.</li><li>Não deixar os dois buscando juntos: dividem o mesmo limite e a SEFAZ bloqueia por 1 hora.</li><li>Confirmar com o contador o que ele recebe de lá hoje.</li><li>Comparar as notas dos últimos 90 dias nos dois lados, com a busca do Conta Azul pausada por menos de 10 dias.</li><li>Fechar um mês com o contador pelo novo caminho antes de cancelar.</li></ul></div></div>
     </div>`;
 }

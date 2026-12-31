@@ -52,6 +52,7 @@ Nesta fase **não há servidor**. O `.xlsx` é lido no próprio navegador (Sheet
 - [Arquitetura](docs/arquitetura.md): princípios, fases, fluxo de uma compra, painéis, IA, segurança
 - [Modelo de dados](docs/modelo-de-dados.md): contextos, invariantes, três camadas de código, entidades
 - [Regras de negócio](docs/regras.md): meta, saldo, trava, avisos, apropriação, importação
+- [Banco de dados: próxima fase](docs/banco-proxima-fase.md): preparado e desligado; quando e como ligar
 
 ## Estrutura
 

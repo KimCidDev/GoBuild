@@ -122,6 +122,7 @@ Pesquisa feita antes de implementar (blogs do Sienge e do Obra Prima, ajuda do V
 - NF-e: `NFeDistribuicaoDFe` (NT 2014.002), por NSU, com 1 hora de espera quando não há nota nova. NFS-e: Ambiente de Dados Nacional.
 - Usa o certificado do repositório do Windows. Não pede, não lê e não guarda senha.
 - Ciência da Operação desligada por padrão (`-DarCiencia`): é registro fiscal e depende do OK do financeiro e do contador.
+- **Prazos** (Ajuste SINIEF 07/2005, cláusula 15ª-C, com a redação do Ajuste 14/2026, desde 1/6/2026): ciência em até 10 dias; resposta final em até 90 dias da autorização (eram 180). Quem registra a ciência fica obrigado à resposta final; sem resposta, a operação vale como confirmada. **O captador ainda não envia a resposta final** (210200, 210220, 210240): falta definir com o contador quem envia.
 - Testado com simulador (`tests/apoio/simulador-sefaz.mjs`): certificado de cliente, lotes, 137/138/656, ciência com assinatura conferida por outra ferramenta. **Não testado na SEFAZ real.** O formato da NFS-e vem de documentação pública e precisa ser confirmado no primeiro uso.
 
 ## Cópia, treino e recado (v0.8)
