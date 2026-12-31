@@ -108,8 +108,10 @@ export const store = {
   // Com login, o nome é o da pessoa que entrou e não dá para trocar.
   usuario: () => identidade?.nome || lerSimples(CHAVE_USUARIO, ''),
   definirUsuario: (nome) => { if (!identidade) gravarSimples(CHAVE_USUARIO, nome); },
-  equipe: () => lerSimples(CHAVE_EQUIPE, 'diretoria'),
-  definirEquipe: (e) => gravarSimples(CHAVE_EQUIPE, e),
+  // Com login, a área é a do cadastro da pessoa. Só a diretoria troca de visão.
+  areaPresa: () => !!identidade && identidade.papel !== 'diretoria',
+  equipe: () => (store.areaPresa() ? identidade.papel : lerSimples(CHAVE_EQUIPE, 'diretoria')),
+  definirEquipe: (e) => { if (!store.areaPresa()) gravarSimples(CHAVE_EQUIPE, e); },
 
   // ---------- usado só pela sincronização (js/nuvem) ----------
   ligar(o, pessoa) { ouvinte = o; identidade = pessoa; },

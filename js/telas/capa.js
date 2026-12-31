@@ -64,12 +64,13 @@ export function viewCapa({ app, ir }) {
     ['#/fornecedores', 'Fornecedores', `${forn.length} no total`, 'Cadastro geral + quem já aparece nas compras de todas as obras.'],
     ['#/copia', 'Cópia e treino', 'Guardar, levar e praticar', 'Cópia de segurança, passar a obra para outro computador e obra de treino.'],
   ];
+  if (store.areaPresa() && !vePrecoDeVenda(store.equipe())) cartoes.splice(cartoes.findIndex((c) => c[0] === '#/orcamentos'), 1);
   app.innerHTML = `
-    <div class="cab-capa"><h1>Início</h1><label class="peq mudo">Quem está usando <select id="papelCapa">${Object.entries(PAPEIS).map(([k, p]) => `<option value="${k}" ${store.equipe() === k ? 'selected' : ''}>${esc(p.quem)} · ${esc(p.rotulo)}</option>`).join('')}</select></label></div>
+    <div class="cab-capa"><h1>Início</h1>${store.areaPresa() ? `<span class="peq mudo">${esc(store.identidade().nome)} · ${esc(PAPEIS[store.equipe()].rotulo)}</span>` : `<label class="peq mudo">Quem está usando <select id="papelCapa">${Object.entries(PAPEIS).map(([k, p]) => `<option value="${k}" ${store.equipe() === k ? 'selected' : ''}>${esc(p.quem)} · ${esc(p.rotulo)}</option>`).join('')}</select></label>`}</div>
     <div class="capa">${cartoes.map(([h, t, n, d]) => `<a class="card capa-card" href="${h}"><div class="r">${t}</div><div class="v">${esc(n)}</div><div class="d">${esc(d)}</div></a>`).join('')}</div>
     ${obras.length ? `<h2 class="sec">Painel geral das obras <span class="provisorio">sugestão para validar</span></h2>
       <div class="card">${tabelaObras(obras)}</div>` : `<div class="card vazio">Nenhuma obra ainda. Comece em <a href="#/orcamentos">Orçamentos</a>, importando a planilha aprovada.</div>`}`;
-  document.getElementById('papelCapa').onchange = (e) => store.definirEquipe(e.target.value);
+  if (document.getElementById('papelCapa')) document.getElementById('papelCapa').onchange = (e) => store.definirEquipe(e.target.value);
   ligarLinhas(app, ir);
 }
 

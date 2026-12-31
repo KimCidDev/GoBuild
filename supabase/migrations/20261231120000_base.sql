@@ -19,7 +19,7 @@ create table public.membros (
 create sequence public.registros_seq;
 
 create table public.registros (
-  tipo text not null check (tipo in ('obra', 'itens', 'lancamento', 'escopo', 'avanco', 'planejamento', 'cliente', 'fornecedor', 'nota', 'empresa')),
+  tipo text not null check (tipo in ('obra', 'itens', 'precos', 'lancamento', 'escopo', 'avanco', 'planejamento', 'cliente', 'fornecedor', 'nota', 'empresa')),
   chave text not null check (length(chave) between 1 and 200),
   obra_id text check (obra_id is null or length(obra_id) between 1 and 120),
   dados jsonb not null check (jsonb_typeof(dados) = 'object'),
@@ -63,9 +63,13 @@ as $$ select exists (select 1 from public.membros m where m.user_id = (select au
 create function privado.e_diretoria() returns boolean
 language sql stable security definer set search_path = ''
 as $$ select exists (select 1 from public.membros m where m.user_id = (select auth.uid()) and m.ativo and m.papel = 'diretoria') $$;
-revoke all on function privado.e_membro(), privado.e_diretoria() from public;
+-- Preço de venda e BDI: fora do alcance de quem tem acesso limitado (resumo de 14/12).
+create function privado.ve_precos() returns boolean
+language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from public.membros m where m.user_id = (select auth.uid()) and m.ativo and m.papel <> 'suprimentos') $$;
+revoke all on function privado.e_membro(), privado.e_diretoria(), privado.ve_precos() from public;
 grant usage on schema privado to authenticated;
-grant execute on function privado.e_membro(), privado.e_diretoria() to authenticated;
+grant execute on function privado.e_membro(), privado.e_diretoria(), privado.ve_precos() to authenticated;
 
 -- ---------- leitura: só membros; escrita direta: ninguém ----------
 alter table public.membros enable row level security;
@@ -76,7 +80,8 @@ revoke all on sequence public.registros_seq from anon, authenticated;
 grant select on public.registros to authenticated;
 grant select (id, nome, papel, ativo) on public.membros to authenticated;   -- e-mail não aparece para os colegas
 grant select on public.historico to authenticated;
-create policy registros_membros_leem on public.registros for select to authenticated using ((select privado.e_membro()));
+create policy registros_membros_leem on public.registros for select to authenticated
+  using ((select privado.e_membro()) and (tipo <> 'precos' or (select privado.ve_precos())));
 create policy membros_leem on public.membros for select to authenticated using ((select privado.e_membro()));
 create policy historico_diretoria_le on public.historico for select to authenticated using ((select privado.e_diretoria()));
 
@@ -119,6 +124,9 @@ begin
     v_tipo := x ->> 'tipo'; v_chave := x ->> 'chave'; v_obra := x ->> 'obra_id';
     v_versao := coalesce((x ->> 'versao')::integer, 0); v_dados := x -> 'dados'; v_excluir := coalesce((x ->> 'excluir')::boolean, false);
     if v_obra is not null and v_chave <> v_obra and left(v_chave, length(v_obra) + 1) <> v_obra || '/' then raise exception 'Chave não pertence à obra.' using errcode = '22023'; end if;
+    if v_tipo in ('itens', 'precos') and m.papel = 'suprimentos' then raise exception 'O orçamento só é mudado pela engenharia, pelo financeiro ou pela diretoria.' using errcode = '22023'; end if;
+    if v_tipo = 'itens' and jsonb_path_exists(v_dados, '$.itens[*] ? (exists(@.venda) || exists(@.vendaMO) || exists(@.vendaMat))') then
+      raise exception 'Preço de venda vai no registro de preços.' using errcode = '22023'; end if;
     if octet_length(v_dados::text) > 2000000 then raise exception 'Registro grande demais.' using errcode = '22023'; end if;
     if v_tipo = 'lancamento' and not v_excluir and not coalesce(jsonb_typeof(v_dados -> 'valor') = 'number' and (v_dados ->> 'valor')::numeric % 1 = 0, false) then
       raise exception 'Compra com valor inválido.' using errcode = '22023'; end if;
@@ -145,7 +153,7 @@ begin
       insert into public.registros (tipo, chave, obra_id, dados, versao, seq, alterado_por, alterado_nome)
         values (v_tipo, v_chave, v_obra, v_dados, 1, v_seq, m.id, m.nome);
       insert into public.historico (tipo, chave, obra_id, versao, acao, antes, depois, por, nome)
-        values (v_tipo, v_chave, v_obra, 1, 'criou', null, case when v_tipo = 'itens' then null else v_dados end, m.id, m.nome);
+        values (v_tipo, v_chave, v_obra, 1, 'criou', null, case when v_tipo in ('itens', 'precos') then null else v_dados end, m.id, m.nome);
     else
       update public.registros set dados = case when v_excluir then dados else v_dados end, versao = versao + 1, seq = v_seq,
         excluido = v_excluir, alterado_por = m.id, alterado_nome = m.nome, alterado_em = now()

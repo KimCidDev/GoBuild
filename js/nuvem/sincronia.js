@@ -5,7 +5,7 @@ import { idDe, limpar, igual, partirObra, montarObra, partirGlobal, GLOBAIS, dif
 const LOTE = 200;
 const vazio = () => ({ cursor: 0, versoes: {}, pendentes: {}, soLocal: [], espera: {} });
 const rotulo = (r) => (r.tipo === 'lancamento' ? `a compra de ${r.dados?.fornecedor || 'um fornecedor'}` : r.tipo === 'planejamento' ? 'o cronograma' : r.tipo === 'escopo' ? `o escopo do item ${r.chave.split('/')[1]}`
-  : r.tipo === 'obra' ? `o cadastro da obra ${r.dados?.nome || ''}` : r.tipo === 'nota' ? `a nota ${r.dados?.numero || ''}` : r.tipo === 'avanco' ? 'o avanço da obra' : `o cadastro de ${r.dados?.nome || r.tipo}`);
+  : r.tipo === 'obra' ? `o cadastro da obra ${r.dados?.nome || ''}` : r.tipo === 'nota' ? `a nota ${r.dados?.numero || ''}` : r.tipo === 'avanco' ? 'o avanço da obra' : ['itens', 'precos'].includes(r.tipo) ? 'o orçamento da obra' : `o cadastro de ${r.dados?.nome || r.tipo}`);
 
 // local: { ler(): {obras, clientes, fornecedores, notas, empresa}, gravar(parcial) } — o que está neste navegador
 // estado: { ler(), gravar(x) } — controle da sincronização
@@ -166,6 +166,8 @@ export function criarSincronia({ api, local, estado, conferirAcesso = null, relo
     })();
     return rodando;
   }
+  // A pessoa mudou de área: o que ela pode ver mudou. Lê tudo de novo; o que falta enviar continua na fila.
+  function lerDeNovo() { const e = ler(); e.cursor = 0; e.versoes = {}; estado.gravar(e); }
   let espera = null;
   function agendar() { clearTimeout(espera); espera = setTimeout(sincronizar, 400); }
 
@@ -190,5 +192,5 @@ export function criarSincronia({ api, local, estado, conferirAcesso = null, relo
 
   const compartilhadaPorId = (id) => { const e = ler(); return !e.soLocal.includes(`obra/${id}`) && !!(e.versoes[`obra/${id}`] || e.pendentes[`obra/${id}`]); };
 
-  return { compartilhada: compartilhadaPorId, obraMudou, globalMudou, empresaMudou, sincronizar, separarLocais, compartilhar, situacao: () => situacao, soLocal: () => ler().soLocal, pendentes: () => Object.keys(ler().pendentes).length };
+  return { compartilhada: compartilhadaPorId, obraMudou, globalMudou, empresaMudou, sincronizar, lerDeNovo, separarLocais, compartilhar, situacao: () => situacao, soLocal: () => ler().soLocal, pendentes: () => Object.keys(ler().pendentes).length };
 }

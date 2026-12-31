@@ -2,6 +2,8 @@
 import { NUVEM } from './config.js';
 import { criarApi } from './api.js';
 import { criarSincronia } from './sincronia.js';
+import { semVenda } from './registros.js';
+import { vePrecoDeVenda } from '../domain/hoje.js';
 import { store } from '../store.js';
 import { esc, dataBR } from '../ui/html.js';
 
@@ -35,12 +37,25 @@ export function prepararNuvem(op) {
 
 async function conferirAcesso() {
   const m = await api.membro();
-  if (m && store.identidade() && (m.nome !== store.identidade().nome || m.papel !== store.identidade().papel)) { gravarJ(K_MEMBRO, m); store.ligar(sinc, m); }
+  const eu = store.identidade();
+  if (m && eu && (m.nome !== eu.nome || m.papel !== eu.papel)) {
+    gravarJ(K_MEMBRO, m); store.ligar(sinc, m);
+    if (m.papel !== eu.papel) { esconderVenda(); sinc.lerDeNovo(); aoEntrar(); }
+  }
   return !!m;
+}
+
+// Quem tem acesso limitado não guarda preço de venda das obras da equipe neste computador.
+// Obra que só existe aqui não é tocada: apagar o preço dela seria perder o dado.
+function esconderVenda() {
+  if (vePrecoDeVenda(store.equipe())) return;
+  const l = store.local.ler(), tem = (o) => !o.treino && sinc.compartilhada(o.id) && o.itens.some((i) => i.venda !== undefined);
+  if (l.obras.some(tem)) store.local.gravar({ obras: l.obras.map((o) => (tem(o) ? { ...o, itens: o.itens.map(semVenda) } : o)) });
 }
 
 function comecar(membro) {
   store.ligar(sinc, membro);
+  esconderVenda();
   mostrarSituacao(sinc.situacao());
   clearInterval(relogio);
   relogio = setInterval(() => { if (!document.hidden) sinc.sincronizar(); }, 15000);
@@ -118,7 +133,7 @@ function painelConta() {
     <div class="corpo">
       <p><strong>${TEXTO[s.tipo]}</strong>${s.em ? ` <span class="mudo peq">última conferência ${dataBR(s.em)}</span>` : ''}${s.pendentes ? `<br><span class="peq">${s.pendentes} mudança(s) guardada(s) aqui, para enviar</span>` : ''}${s.mensagem ? `<br><span class="neg peq">${esc(s.mensagem)}</span>` : ''}</p>
       <button class="btn" id="cAgora">Conferir agora</button>
-      ${locais.length ? `<h3 style="margin-top:18px">Só neste computador</h3><p class="mudo peq">Estas obras já estavam aqui antes do login e a equipe não vê. Compartilhe as que valem. Clientes, fornecedores e notas deste computador vão junto.</p>
+      ${locais.length && !vePrecoDeVenda(store.equipe()) ? `<h3 style="margin-top:18px">Só neste computador</h3><p class="mudo peq">Há ${locais.length} obra(s) que a equipe ainda não vê. Peça para alguém da engenharia ou da diretoria entrar neste computador e compartilhar.</p>` : locais.length ? `<h3 style="margin-top:18px">Só neste computador</h3><p class="mudo peq">Estas obras já estavam aqui antes do login e a equipe não vê. Compartilhe as que valem. Clientes, fornecedores e notas deste computador vão junto.</p>
         ${locais.map((o) => `<label class="lin-obra"><span><input type="checkbox" data-comp="${esc(o.id)}"> ${esc(o.nome)}</span><span class="mudo peq">${o.lancamentos.length} compras</span></label>`).join('')}
         <button class="btn btn-pri" id="cComp" style="margin-top:8px">Compartilhar com a equipe</button>` : ''}
       ${avisos.length ? `<h3 style="margin-top:18px">Avisos de hoje</h3>${avisos.map((a) => `<p class="peq">${esc(a.texto)} <span class="mudo">${dataBR(a.em)}</span></p>`).join('')}` : ''}

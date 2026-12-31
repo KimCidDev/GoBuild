@@ -502,7 +502,7 @@ export function posicoes(obra) {
   for (const f of fs) {
     const a = acc.get(f.codigo) || { comprometido: 0, realizado: 0 };
     const interna = ehVerbaInterna(obra, f.codigo);
-    const p = posicao(interna ? f.custo : metaDoItem(f.custo, obra.metaPct), f.custo, f.venda, a.comprometido, a.realizado);
+    const p = posicao(interna ? f.custo : metaDoItem(f.custo, obra.metaPct), f.custo, f.venda || 0, a.comprometido, a.realizado);
     res.set(f.codigo, { ...p, interna });
   }
   for (const g of obra.itens.filter((i) => !i.folha)) {

@@ -15,11 +15,20 @@ export function igual(a, b) {
 
 const FORA = ['itens', 'lancamentos', 'escopo', 'avancos', 'planejamento', 'alteradaEm', 'alteradaPor', 'rev'];
 
+// Preço de venda e BDI vão num registro à parte ("precos"): o banco não entrega esse registro para quem
+// tem acesso limitado, então o valor nem chega ao computador da pessoa.
+export const CAMPOS_VENDA = ['vendaMO', 'vendaMat', 'venda'];
+export const semVenda = (i) => { const x = { ...i }; for (const c of CAMPOS_VENDA) delete x[c]; return x; };
+const precosDe = (itens) => Object.fromEntries((itens || []).filter((i) => CAMPOS_VENDA.some((c) => i[c] !== undefined))
+  .map((i) => [i.codigo, Object.fromEntries(CAMPOS_VENDA.filter((c) => i[c] !== undefined).map((c) => [c, i[c]]))]));
+
 export function partirObra(o) {
   const id = o.id, r = [];
   const por = (tipo, chave, dados) => r.push({ tipo, chave, obra_id: id, dados });
   por('obra', id, Object.fromEntries(Object.entries(o).filter(([k, v]) => !FORA.includes(k) && v !== undefined)));
-  por('itens', id, { itens: o.itens });
+  por('itens', id, { itens: o.itens.map(semVenda) });
+  const precos = precosDe(o.itens);
+  if (Object.keys(precos).length) por('precos', id, { itens: precos });
   if (o.planejamento) por('planejamento', id, o.planejamento);
   for (const l of o.lancamentos || []) por('lancamento', `${id}/${l.id}`, l);
   for (const [cod, e] of Object.entries(o.escopo || {})) por('escopo', `${id}/${cod}`, e);
@@ -37,7 +46,8 @@ export function montarObra(registros) {
   if (!cab || !itens) return null; // ainda chegando
   const resto = (r) => r.chave.slice(r.obra_id.length + 1);
   const varios = (t) => registros.filter((r) => r.tipo === t);
-  const o = { ...cab, itens: itens.itens, lancamentos: varios('lancamento').map((r) => r.dados).sort(ordemCompra), escopo: Object.fromEntries(varios('escopo').map((r) => [resto(r), r.dados])) };
+  const precos = um('precos')?.itens || {};
+  const o = { ...cab, itens: itens.itens.map((i) => (Object.hasOwn(precos, i.codigo) ? { ...i, ...precos[i.codigo] } : i)), lancamentos: varios('lancamento').map((r) => r.dados).sort(ordemCompra), escopo: Object.fromEntries(varios('escopo').map((r) => [resto(r), r.dados])) };
   const av = varios('avanco').map((r) => r.dados).sort((a, b) => a.data.localeCompare(b.data));
   if (av.length) o.avancos = av;
   if (um('planejamento')) o.planejamento = um('planejamento');

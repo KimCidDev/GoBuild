@@ -103,9 +103,10 @@ function desenhar() {
   const rota = location.hash.split('/').slice(0, 4).join('/');
   if (rota !== rotaAnterior) { window.scrollTo(0, 0); rotaAnterior = rota; }
   const partes = location.hash.replace(/^#\/?/, '').split('/');
-  if (partes[0] === 'conferencia') return estado.importacao ? viewConferencia() : ir('#/');
   if (partes[0] === 'obra' && partes[1]) return viewObra(decodeURIComponent(partes[1]), partes[2] || 'visao');
   const ctx = { app, ir, importarArquivo, gaveta: ctxGaveta, atualizando: estado.atualizar && store.obter(estado.atualizar)?.nome, cancelarAtualizar: () => { estado.atualizar = null; render(); } };
+  if (['orcamentos', 'conferencia'].includes(partes[0]) && store.areaPresa() && !vePrecoDeVenda(store.equipe())) { app.innerHTML = '<div class="vazio">Quem traz a planilha de orçamento é a engenharia ou a diretoria. <a href="#/">Voltar ao início</a></div>'; return; }
+  if (partes[0] === 'conferencia') return estado.importacao ? viewConferencia() : ir('#/');
   const telas = { obras: viewObras, orcamentos: viewOrcamentos, clientes: viewClientes, fornecedores: viewFornecedores, notas: viewNotas, copia: viewCopia, captador: viewCaptador };
   return (telas[partes[0]] || viewCapa)(ctx);
 }
@@ -369,9 +370,9 @@ function viewObra(id, modulo) {
     <div class="shell">
       <aside class="menu">
         <div class="menu-obra">${obra.treino ? '<span class="pill s-perto">TREINO: não vale</span>' : ''}<div class="peq mudo">Obra</div><strong>${esc(obra.nome)}</strong></div>
-        <label class="menu-equipe peq">Ver como
+        ${store.areaPresa() ? `<div class="menu-equipe peq">Área<strong>${esc(PAPEIS[equipe].rotulo)}</strong></div>` : `<label class="menu-equipe peq">Ver como
           <select id="selEquipe">${Object.entries(EQUIPES).map(([k, r]) => `<option value="${k}" ${k === equipe ? 'selected' : ''}>${r}</option>`).join('')}</select>
-        </label>
+        </label>`}
         <details class="menu-lista" ${window.matchMedia('(min-width: 901px)').matches ? 'open' : ''}><summary><span class="mudo">Menu</span> <strong>${esc(atual?.rotulo || 'Painel')}</strong></summary>
         ${MODULOS.filter((g) => itensDoMenu(g, equipe).length).map((g) => `
           <div class="menu-grupo">${esc(g.grupo)}</div>
@@ -390,7 +391,7 @@ function viewObra(id, modulo) {
       </section>
     </div>`;
 
-  document.getElementById('selEquipe').onchange = (e) => { store.definirEquipe(e.target.value); render(); };
+  if (document.getElementById('selEquipe')) document.getElementById('selEquipe').onchange = (e) => { store.definirEquipe(e.target.value); render(); };
   const alvo = document.getElementById('modulo');
   const mods = {
     visao: () => modVisao(alvo, obra, ps, t, equipe, base),

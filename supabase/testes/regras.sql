@@ -43,13 +43,24 @@ select t_erro($$select public.gravar('[{"tipo":"lancamento","chave":"o2/z","obra
 select t_erro($$select public.gravar('[{"tipo":"membros","chave":"o1","versao":0,"dados":{}}]')$$, 'tipo desconhecido é recusado');
 select t_ok((public.gravar('[{"tipo":"obra","chave":"o1","obra_id":"o1","versao":1,"excluir":true}]') -> 0 ->> 'negado') is not null, 'Ana não exclui obra');
 
+-- preço de venda e BDI: a Ana (acesso limitado) não recebe nem grava
+select t_erro($$select public.gravar('[{"tipo":"precos","chave":"o1","obra_id":"o1","versao":0,"dados":{"itens":{"1.1":{"venda":155}}}}]')$$, 'Ana não grava preço de venda');
+select t_erro($$select public.gravar('[{"tipo":"itens","chave":"o1","obra_id":"o1","versao":0,"dados":{"itens":[{"codigo":"1.1","custo":100}]}}]')$$, 'Ana não muda o orçamento');
+select t_como('c');
+select t_erro($$select public.gravar('[{"tipo":"itens","chave":"o1","obra_id":"o1","versao":0,"dados":{"itens":[{"codigo":"1.1","custo":100,"venda":155}]}}]')$$, 'preço de venda junto com o item é recusado');
+select t_ok((public.gravar('[{"tipo":"precos","chave":"o9","obra_id":"o9","versao":0,"dados":{"itens":{"1.1":{"venda":155}}}}]') -> 0 ->> 'ok')::boolean, 'Pietro grava preço de venda');
+select t_ok((select count(*) from public.registros where tipo = 'precos') = 1, 'Pietro lê preço de venda');
+select t_como('b'); select t_ok((select count(*) from public.registros where tipo = 'precos') = 1, 'Mariana lê preço de venda');
+select t_como('a'); select t_ok((select count(*) from public.registros where tipo = 'precos') = 0, 'Ana não lê preço de venda');
+select t_ok((select count(*) from public.registros where dados::text like '%venda%') = 0, 'nenhum registro que a Ana lê fala em venda');
+
 select t_como('b');
 select t_ok((public.gravar('[{"tipo":"lancamento","chave":"o1/a","obra_id":"o1","versao":1,"dados":{"valor":100,"pago":true}}]') -> 0 ->> 'ok')::boolean, 'Mariana muda a compra');
 select t_como('a');
 select t_ok(public.gravar('[{"tipo":"lancamento","chave":"o1/a","obra_id":"o1","versao":1,"dados":{"valor":100,"x":1}}]') -> 0 -> 'atual' -> 'dados' ->> 'pago' = 'true', 'versão velha volta com a atual, sem gravar');
 select t_ok((select dados ? 'x' from public.registros where chave = 'o1/a') is false, 'nada foi sobrescrito');
 select t_como('c');
-select t_ok((select count(*) from public.historico) = 3, 'Pietro vê o histórico');
+select t_ok((select count(*) from public.historico) = 4, 'Pietro vê o histórico');
 select t_ok((public.gravar('[{"tipo":"obra","chave":"o1","obra_id":"o1","versao":1,"excluir":true}]') -> 0 ->> 'ok')::boolean, 'Pietro exclui a obra');
 select t_como('a');
 select t_ok((public.gravar('[{"tipo":"lancamento","chave":"o1/n","obra_id":"o1","versao":0,"dados":{"valor":5}}]') -> 0 ->> 'obraExcluida')::boolean, 'compra em obra excluída é avisada');

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { criarObra, registrarCompra, apropriar, definirEscopo, definirCadastro } from '../js/domain/obra.js';
+import { criarObra, registrarCompra, apropriar, definirEscopo, definirCadastro, posicoes } from '../js/domain/obra.js';
 import { definirDadosPagamento } from '../js/domain/financeiro.js';
 import { marcarDias } from '../js/domain/planejamento.js';
 import { registrarAvanco } from '../js/domain/curva-s.js';
@@ -175,4 +175,17 @@ test('configuração: endereço liberado na página e nunca a chave secreta', ()
   assert.equal(con, NUVEM.url || "'none'");
   assert.doesNotMatch(NUVEM.chave, /secret|service_role/i);
   if (NUVEM.chave.startsWith('eyJ')) assert.equal(JSON.parse(Buffer.from(NUVEM.chave.split('.')[1], 'base64url')).role, 'anon');
+});
+
+test('preço de venda viaja separado: sem ele a obra funciona e nada é apagado para os outros', () => {
+  const o = nova(), rs = partirObra(o);
+  assert.doesNotMatch(JSON.stringify(rs.filter((r) => r.tipo !== 'precos')), /venda/);
+  assert.equal(rs.filter((r) => r.tipo === 'precos').length, 1);
+  assert.deepEqual(montarObra(rs).itens, o.itens);                              // quem pode ver recebe tudo
+  const daAna = montarObra(rs.filter((r) => r.tipo !== 'precos'));               // o banco não entrega "precos"
+  assert.doesNotMatch(JSON.stringify(daAna), /venda/);
+  const pA = posicoes(daAna), pO = posicoes(o);
+  for (const i of o.itens) assert.equal(pA.get(i.codigo).saldo, pO.get(i.codigo).saldo);
+  const depois = compra(daAna, 500), d = diferencas(partirObra(daAna), partirObra(limpar(depois)));
+  assert.deepEqual([...new Set(d.map((x) => x.tipo))].filter((x) => ['itens', 'precos', 'obra'].includes(x)), []); // lançar compra não mexe no orçamento
 });
