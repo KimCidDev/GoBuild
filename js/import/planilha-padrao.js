@@ -12,11 +12,12 @@ import { REGRAS } from '../domain/regras.js';
 import { sugerirAplicacoes } from '../domain/sugestoes.js';
 import { TIPO, naturezaDoItem, lerStatusContratacao } from '../domain/obra.js';
 import { norm } from '../domain/texto.js';
+import { agora } from '../domain/comum.js';
 
 const ehErro = (v) => v && typeof v === 'object' && 'erro' in v;
 const RE_CODIGO = /^\d+(\.\d+)*$/;
 
-export function acharAba(pasta, ...candidatos) {
+function acharAba(pasta, ...candidatos) {
   const nomes = Object.keys(pasta.abas);
   for (const c of candidatos) {
     const achou = nomes.find((n) => norm(n) === norm(c)) || nomes.find((n) => norm(n).startsWith(norm(c)));
@@ -73,26 +74,11 @@ function mapearColunas(aba, cab) {
   return col;
 }
 
-// Modelo novo: "OBRA: <nome>" no cabeçalho.
-function acharNomeObra(aba, ateLinha) {
-  for (let l = 0; l < ateLinha; l++) {
-    for (const v of aba.grid[l] || []) {
-      const t = String(v ?? '');
-      if (/^obra\s*:/i.test(t.trim())) { const n = t.split(':').slice(1).join(':').trim(); if (n) return n; }
-    }
-  }
-  return '';
-}
-
-function acharEndereco(aba, ateLinha) {
-  for (let l = 0; l < ateLinha; l++) {
-    for (const v of aba.grid[l] || []) {
-      const t = String(v ?? '');
-      if (norm(t).startsWith('endereco da obra')) return t.split(':').slice(1).join(':').trim();
-    }
-  }
-  return '';
-}
+// Cabeçalho acima dos itens: "OBRA: <nome>" (modelo novo) e "ENDEREÇO DA OBRA: <endereço>".
+const textosDoCabecalho = (aba, ateLinha) => aba.grid.slice(0, ateLinha).flatMap((row) => row || []).map((v) => String(v ?? ''));
+const depoisDosDoisPontos = (t) => t.split(':').slice(1).join(':').trim();
+const acharNomeObra = (textos) => textos.filter((t) => /^obra\s*:/i.test(t.trim())).map(depoisDosDoisPontos).find(Boolean) || '';
+const acharEndereco = (textos) => depoisDosDoisPontos(textos.find((t) => norm(t).startsWith('endereco da obra')) || '');
 
 function acharRodape(aba, depoisDe) {
   for (let l = depoisDe; l < aba.grid.length; l++) {
@@ -110,7 +96,7 @@ function acharRodape(aba, depoisDe) {
   return null;
 }
 
-export function importarOrcamento(aba) {
+function importarOrcamento(aba) {
   const avisos = [], erros = [];
   const cab = acharCabecalhoOrcamento(aba);
   if (!cab) return { erros: ['Não achei o cabeçalho "Item | Descrição" na aba ORÇAMENTO.'], avisos, itens: [] };
@@ -179,7 +165,7 @@ export function importarOrcamento(aba) {
     if (f.custo === 0 && f.venda === 0) avisos.push({ tipo: 'item-zerado', codigo: f.codigo, texto: `${f.codigo} ${f.descricao}: item sem valor. Vira meta zero.` });
     if (f.custo !== f.custoMO + f.custoMat) avisos.push({ tipo: 'soma', codigo: f.codigo, texto: `${f.codigo}: total sem BDI (${f.custo / 100}) ≠ M.O. + material (${(f.custoMO + f.custoMat) / 100}).` });
     if (d.startsWith('material') && f.custoMO > 0 && f.custoMat === 0) avisos.push({ tipo: 'coluna-trocada', codigo: f.codigo, texto: `${f.codigo} "${f.descricao}": é material, mas o valor está na coluna de M.O. (muda o BDI aplicado).` });
-    if ((d.startsWith('mao de obra') || d.startsWith('mao de')) && f.custoMat > 0 && f.custoMO === 0) avisos.push({ tipo: 'coluna-trocada', codigo: f.codigo, texto: `${f.codigo} "${f.descricao}": é mão de obra, mas o valor está na coluna de material.` });
+    if (d.startsWith('mao de') && f.custoMat > 0 && f.custoMO === 0) avisos.push({ tipo: 'coluna-trocada', codigo: f.codigo, texto: `${f.codigo} "${f.descricao}": é mão de obra, mas o valor está na coluna de material.` });
     if (f.quebra && f.quebra !== 1 && f.custoMat === 0 && f.custoMO > 0) avisos.push({ tipo: 'quebra-ignorada', codigo: f.codigo, texto: `${f.codigo}: quebra de ${f.quebra} num item só de M.O.; a fórmula da planilha aplica quebra só no material, então ela não entrou no valor.` });
     if (f.custo > 0 && moda && f.venda / f.custo < 1.01) avisos.push({ tipo: 'sem-bdi', codigo: f.codigo, texto: `${f.codigo} ${f.descricao}: preço de venda igual ao custo (sem BDI). Nos outros itens a venda é ${String(moda).replace('.', ',')}× o custo. Confirme se deve gerar meta de compra.` });
     if (f._digitado.length) avisos.push({ tipo: 'valor-digitado', codigo: f.codigo, texto: `${f.codigo} ${f.descricao}: valor digitado à mão no lugar da fórmula (${f._digitado.map(rotuloColuna).join(', ')}).` });
@@ -213,7 +199,8 @@ export function importarOrcamento(aba) {
   };
   for (const g of itens) if (!g.folha) delete g.totalPlanilha;
 
-  return { itens, conferencia, avisos, erros, renumeracao, endereco: acharEndereco(aba, cab.l), nomeObra: acharNomeObra(aba, cab.l) };
+  const cabecalho = textosDoCabecalho(aba, cab.l);
+  return { itens, conferencia, avisos, erros, renumeracao, endereco: acharEndereco(cabecalho), nomeObra: acharNomeObra(cabecalho) };
 }
 
 // Numeração sugerida a partir da ordem das linhas:
@@ -251,7 +238,7 @@ function rotuloColuna(k) {
 
 // ---------- METAS X REALIZADO: percentual da meta ----------
 
-export function lerPercentualMeta(aba) {
+function lerPercentualMeta(aba) {
   if (!aba) return null;
   for (let l = 0; l < Math.min(aba.grid.length, 8); l++) {
     const row = aba.grid[l] || [];
@@ -266,7 +253,7 @@ export function lerPercentualMeta(aba) {
 
 // ---------- NOTAS: lançamentos já feitos (realizado legado) ----------
 
-export function importarNotas(aba, itens) {
+function importarNotas(aba, itens) {
   const avisos = [];
   if (!aba) return { lancamentos: [], avisos: [{ tipo: 'sem-notas', texto: 'A planilha não tem aba NOTAS. A obra começa sem realizado.' }] };
   let cab = null;
@@ -347,7 +334,7 @@ export const MOTIVOS = {
 
 // ---------- STATUS CONTRATAÇÃO: escopo de obra ----------
 
-export function importarEscopo(aba, itens) {
+function importarEscopo(aba, itens) {
   const escopo = {};
   if (!aba) return { escopo, n: 0 };
   let cab = null;
@@ -427,7 +414,7 @@ export function importarCronograma(aba, itens) {
 // ---------- tudo junto ----------
 
 export function importarPlanilhaPadrao(pasta) {
-  const abaOrc = acharAba(pasta, 'ORÇAMENTO', 'ORCAMENTO');
+  const abaOrc = acharAba(pasta, 'ORÇAMENTO');
   if (!abaOrc) {
     return { erros: [`Não achei a aba ORÇAMENTO. Abas no arquivo: ${Object.keys(pasta.abas).join(', ')}.`], avisos: [] };
   }
@@ -440,7 +427,7 @@ export function importarPlanilhaPadrao(pasta) {
 
   const notas = importarNotas(acharAba(pasta, 'NOTAS'), orc.itens);
   // Com numeração sugerida, os códigos da aba STATUS (que apontam para os códigos antigos) não valem.
-  const escopo = orc.renumeracao ? { escopo: {}, n: 0 } : importarEscopo(acharAba(pasta, 'STATUS CONTRATAÇÃO', 'STATUS CONTRATACAO', 'ESCOPO'), orc.itens);
+  const escopo = orc.renumeracao ? { escopo: {}, n: 0 } : importarEscopo(acharAba(pasta, 'STATUS CONTRATAÇÃO', 'ESCOPO'), orc.itens);
   avisos.push(...notas.avisos);
   const crono = importarCronograma(acharAba(pasta, 'CRONOGRAMA'), orc.itens);
   if (crono.semPar.length) avisos.push({ tipo: 'cronograma-sem-disciplina', texto: `Cronograma: ${crono.semPar.length} linha(s) sem disciplina com o mesmo nome no orçamento (${crono.semPar.slice(0, 4).join(', ')}${crono.semPar.length > 4 ? '…' : ''}). Essas não dão data de entrada.` });
@@ -468,7 +455,7 @@ export function importarPlanilhaPadrao(pasta) {
       lancamentos: notas.lancamentos,
       escopo: escopo.escopo,
       cronograma: crono.cronograma,
-      origem: { arquivo: pasta.nomeArquivo || '', importadoEm: new Date().toISOString() },
+      origem: { arquivo: pasta.nomeArquivo || '', importadoEm: agora() },
     },
     conferencia: orc.conferencia,
     renumeracao: orc.renumeracao,

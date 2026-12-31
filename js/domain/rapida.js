@@ -4,10 +4,11 @@
 // corrigir depois abrindo a nota.
 import { pendentes, itemPorCodigo, apropriar } from './obra.js';
 import { sugerirAplicacoes, sugerirPorHistorico } from './sugestoes.js';
+import { exigirQuem } from './comum.js';
 
 // Melhor item para uma nota, com o motivo: histórico do fornecedor > sugestão da importação
 // (código de grupo, ponto faltando…) > descrição parecida com o nome do fornecedor/observação.
-export function melhorAplicacao(obra, l) {
+function melhorAplicacao(obra, l) {
   const maior = (cods) => cods.map((c) => itemPorCodigo(obra, c)).filter((i) => i?.folha).sort((a, b) => b.custo - a.custo)[0];
   const hist = sugerirPorHistorico(l.fornecedor, obra.lancamentos.filter((x) => x.id !== l.id));
   if (hist.length) return { codigo: hist[0].codigo, motivo: `fornecedor já lançado em ${hist[0].codigo}` };
@@ -26,7 +27,7 @@ export function previaRapida(obra) {
 
 // Aplica nas notas escolhidas. Devolve a obra nova e quantas foram / ficaram sem sugestão.
 export function apropriarRapido(obra, escolhas, quem) {
-  if (!String(quem || '').trim()) throw new Error('Informe quem está apropriando.');
+  exigirQuem(quem, 'Informe quem está apropriando.');
   let o = obra;
   let feitas = 0;
   for (const { lancamentoId, codigo } of escolhas) {

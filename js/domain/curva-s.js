@@ -8,11 +8,10 @@
 // O que não tem data ou dia no cronograma não é inventado: aparece à parte, com o peso dele.
 import { posicoes, folhas, ehVerbaInterna, somarDias, TIPO } from './obra.js';
 import { planejamentoDe } from './planejamento.js';
+import { agora, diaLocal, ehData, exigirQuem } from './comum.js';
 
-const agora = () => new Date().toISOString();
-const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 export const dataDaCompra = (l) => l.data || l.nota?.emissao || '';
-export const diaDaObra = (inicio, iso) => Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(inicio)) / 864e5) + 1;
+const diaDaObra = (inicio, iso) => Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(inicio)) / 864e5) + 1;
 
 // Disciplinas com meta de compra e o peso de cada uma (soma 1).
 export function pesosDaObra(obra) {
@@ -35,8 +34,7 @@ export const previstoDaDisciplina = (linha, dia) => (linha?.dias.length ? linha.
 
 // Linha de base: fotografia do previsto. Refazer guarda quantas vezes já mudou e quem mudou.
 export function fixarLinhaBase(obra, quem) {
-  const q = String(quem ?? '').trim();
-  if (!q) throw new Error('Informe quem está fixando.');
+  const q = exigirQuem(quem, 'Informe quem está fixando.');
   const p = previstoDoCronograma(obra);
   if (!p.linhas.some((l) => l.dias.length)) throw new Error('Marque os dias das disciplinas no Cronograma antes de fixar.');
   return { ...obra, linhaBase: { ...p, fixadaPor: q, fixadaEm: agora(), versao: (obra.linhaBase?.versao || 0) + 1 } };
@@ -44,10 +42,9 @@ export function fixarLinhaBase(obra, quem) {
 
 // Avanço físico: % pronto de uma ou mais disciplinas numa data. No mesmo dia, o último vale.
 export function registrarAvanco(obra, { data, valores }, quem) {
-  const q = String(quem ?? '').trim();
-  if (!q) throw new Error('Informe quem está atualizando.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data || '')) throw new Error('Informe a data.');
-  if (data > hojeISO()) throw new Error('A data do avanço não pode ser no futuro.');
+  const q = exigirQuem(quem, 'Informe quem está atualizando.');
+  if (!ehData(data)) throw new Error('Informe a data.');
+  if (data > diaLocal()) throw new Error('A data do avanço não pode ser no futuro.');
   const validas = new Set(obra.itens.filter((i) => i.nivel === 1).map((i) => i.codigo));
   const novos = Object.entries(valores).map(([disciplina, pct]) => {
     if (!validas.has(disciplina)) throw new Error('Disciplina não encontrada.');
@@ -63,7 +60,7 @@ export function avancoAtual(obra, disciplina, ate = '9999-12-31') {
   return xs.length ? xs[xs.length - 1] : null;
 }
 
-export function curvaS(obra, hoje = hojeISO()) {
+export function curvaS(obra, hoje = diaLocal()) {
   const { total, disciplinas } = pesosDaObra(obra);
   const inicio = obra.cadastro?.dataInicio || null;
   const base = obra.linhaBase || previstoDoCronograma(obra);
@@ -75,12 +72,10 @@ export function curvaS(obra, hoje = hojeISO()) {
   const internas = new Set(folhas(obra).filter((f) => ehVerbaInterna(obra, f.codigo)).map((f) => f.codigo));
   const gasto = new Map();
   const semData = { n: 0, valor: 0 };
-  let gastoTotal = 0;
   for (const l of obra.lancamentos) {
     if (l.tipo !== TIPO.REALIZADO) continue;
     const valor = l.valor - l.aplicacoes.filter((a) => internas.has(a.codigo)).reduce((s, a) => s + a.valor, 0);
     if (!valor) continue;
-    gastoTotal += valor;
     const data = dataDaCompra(l);
     if (!data || !inicio) { semData.n += 1; semData.valor += valor; continue; }
     const dia = Math.max(0, diaDaObra(inicio, data)); // compra antes do início entra no dia 0
@@ -111,9 +106,9 @@ export function curvaS(obra, hoje = hojeISO()) {
   const noDia = diaHoje == null ? null : Math.max(0, Math.min(ultimo, diaHoje));
   const ultimoExec = executado[executado.length - 1] || null;
   return {
-    inicio, total, disciplinas, pontos, executado, semDias, pesoSemDias: semDias.reduce((a, d) => a + d.peso, 0), semData, gastoTotal,
+    inicio, disciplinas, pontos, executado, semDias, pesoSemDias: semDias.reduce((a, d) => a + d.peso, 0), semData,
     base: obra.linhaBase ? { fixada: true, ...obra.linhaBase } : { fixada: false, linhas: base.linhas }, fimPrevisto, mudouDepois: !!obra.linhaBase && fimAtual !== fimPrevisto ? fimAtual : null,
-    diaHoje, hoje: noDia == null ? null : { previsto: pontos[noDia].previsto, gasto: pontos[Math.min(noDia, pontos.length - 1)].gasto, executado: ultimoExec?.pct ?? null, execData: ultimoExec?.data ?? null },
+    diaHoje, hoje: noDia == null ? null : { previsto: pontos[noDia].previsto, gasto: pontos[Math.min(noDia, pontos.length - 1)].gasto, executado: ultimoExec?.pct ?? null },
   };
 }
 

@@ -12,6 +12,7 @@
 import { REGRAS } from './regras.js';
 import { brl } from './dinheiro.js';
 import { semAcento } from './texto.js';
+import { agora, ehData, ehEmail, exigirQuem, novoId } from './comum.js';
 
 export const TIPO = { COMPROMETIDO: 'comprometido', REALIZADO: 'realizado' };
 
@@ -43,7 +44,7 @@ export function criarObra({ id, nome, endereco = '', metaPct = REGRAS.metaPctPad
     cronograma: cronograma.map((c) => ({ ...c })),
     cadastro: { ...CADASTRO_VAZIO, ...cadastro },
     avisos: avisos || { destinatarios: REGRAS.destinatariosPadrao.map((d) => ({ ...d })) },
-    criadaEm: new Date().toISOString(),
+    criadaEm: agora(),
   };
   for (const l of lancamentos) {
     if (l.aplicacoes.length) validarRateio(obra, l.valor, l.aplicacoes);
@@ -128,7 +129,7 @@ export function definirEscopo(obra, codigo, { entrada, status, fornecedor }, que
   const item = itemPorCodigo(obra, codigo);
   if (!item?.folha) throw new Error('Escopo só para itens (não grupos).');
   if (status && !Object.values(STATUS_CONTRATACAO).includes(status)) throw new Error('Status inválido.');
-  if (entrada && !/^\d{4}-\d{2}-\d{2}$/.test(entrada)) throw new Error('Data inválida.');
+  if (entrada && !ehData(entrada)) throw new Error('Data inválida.');
   const atual = (obra.escopo || {})[codigo] || {};
   return {
     ...obra,
@@ -137,14 +138,14 @@ export function definirEscopo(obra, codigo, { entrada, status, fornecedor }, que
       status: status || atual.status || STATUS_CONTRATACAO.NAO,
       fornecedor: fornecedor === undefined ? atual.fornecedor ?? '' : String(fornecedor).trim(), // quem foi contratado (Pietro, 19/12)
       atualizadoPor: String(quem || '').trim() || null,
-      atualizadoEm: new Date().toISOString(),
+      atualizadoEm: agora(),
     } },
   };
 }
 
 // Vários itens de uma vez (Pietro, 19/12: "seleciona a linha e muda tudo pra contratado").
 export function definirEscopoEmLote(obra, codigos, campos, quem) {
-  if (!String(quem || '').trim()) throw new Error('Informe quem está atualizando.');
+  exigirQuem(quem, 'Informe quem está atualizando.');
   if (!codigos.length) throw new Error('Selecione ao menos um item.');
   return codigos.reduce((o, c) => definirEscopo(o, c, campos, quem), obra);
 }
@@ -159,7 +160,7 @@ export function marcarEmAndamento(escopo, codigos, quem) {
   for (const c of codigos) {
     const r = e[c];
     if (r && r.status && r.status !== STATUS_CONTRATACAO.NAO) continue;
-    e[c] = { entrada: r?.entrada ?? null, status: STATUS_CONTRATACAO.ANDAMENTO, automatico: true, atualizadoPor: quem, atualizadoEm: new Date().toISOString() };
+    e[c] = { entrada: r?.entrada ?? null, status: STATUS_CONTRATACAO.ANDAMENTO, automatico: true, atualizadoPor: quem, atualizadoEm: agora() };
   }
   return e;
 }
@@ -170,14 +171,14 @@ export function somarDias(iso, n) {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
-export function cronogramaDaDisciplina(obra, codigo) {
+function cronogramaDaDisciplina(obra, codigo) {
   const disc = String(codigo).split('.')[0];
   return (obra.cronograma || []).find((c) => c.disciplina === disc) || null;
 }
 // Se o cronograma já foi feito/ajustado no sistema (obra.planejamento), ele manda; senão, vale o
 // que veio da aba CRONOGRAMA da planilha.
-export function entradaPeloCronograma(obra, codigo) {
-  let dia = null;
+function entradaPeloCronograma(obra, codigo) {
+  let dia;
   if (obra.planejamento) {
     const disc = String(codigo).split('.')[0];
     const ts = obra.planejamento.tarefas.filter((t) => t.disciplina === disc && t.dias.length);
@@ -205,7 +206,7 @@ export function escopoDoItem(obra, codigo) {
 
 // ---------- Cadastro da obra (ata 14/12) ----------
 export const TIPOS_OBRA = { restaurante: 'Restaurante', 'loja-roupas': 'Loja de roupas', outro: 'Outro' };
-export const CADASTRO_VAZIO = { tipo: '', tipoOutro: '', localTipo: 'shopping', local: '', cidade: '', uf: '', pavimentos: [], dataInicio: null, clienteId: null };
+const CADASTRO_VAZIO = { tipo: '', tipoOutro: '', localTipo: 'shopping', local: '', cidade: '', uf: '', pavimentos: [], dataInicio: null, clienteId: null };
 // Premissas editáveis depois de criar a obra (Pietro, 19/12: "clico pra criar a obra, depois vejo
 // que tem algo errado nas premissas e não sei voltar"): nome e % de redução da meta.
 export function definirCadastro(obra, dados) {
@@ -217,7 +218,7 @@ export function definirCadastro(obra, dados) {
   if (c.tipo && !TIPOS_OBRA[c.tipo]) throw new Error('Tipo de obra inválido.');
   if (!['shopping', 'endereco'].includes(c.localTipo)) throw new Error('Local inválido.');
   if (c.uf && !/^[A-Za-z]{2}$/.test(c.uf)) throw new Error('UF deve ter duas letras.');
-  if (c.dataInicio && !/^\d{4}-\d{2}-\d{2}$/.test(c.dataInicio)) throw new Error('Data de início inválida.');
+  if (c.dataInicio && !ehData(c.dataInicio)) throw new Error('Data de início inválida.');
   const pavimentos = (c.pavimentos || []).map((p) => ({ nome: String(p.nome || '').trim(), area: Number(p.area) || 0 }));
   if (pavimentos.some((p) => !p.nome)) throw new Error('Todo pavimento precisa de nome.');
   if (pavimentos.some((p) => p.area < 0)) throw new Error('Área não pode ser negativa.');
@@ -244,8 +245,8 @@ export function cabecalhoDaObra(obra) {
 // - na planilha a ordenação é manual ("classificar do maior para o menor"); aqui ela é sempre automática.
 // Única diferença de regra: o primeiro (maior) é sempre A.
 // Também dá para ver por item e pelo valor total (M.O. + material), como o Pietro descreveu na reunião.
-export const ABC_LIMITES = { A: 0.8, B: 0.95 };
-export const ABC_VALOR = { material: (i) => i.vendaMat || 0, total: (i) => i.custo || 0 }; // total = custo do item (reunião)
+const ABC_LIMITES = { A: 0.8, B: 0.95 };
+const ABC_VALOR = { material: (i) => i.vendaMat || 0, total: (i) => i.custo || 0 }; // total = custo do item (reunião)
 export function curvaABC(obra, { agrupar = 'item', valor = 'total' } = {}) {
   const val = ABC_VALOR[valor] || ABC_VALOR.total;
   const folhasValidas = folhasDaMeta(obra);
@@ -320,18 +321,22 @@ export function classificarDocumento(documento) {
   return STATUS_DOC.PROVISORIO;
 }
 
+const exigirNumeroNF = (status, documento) => {
+  if (status === STATUS_DOC.NF && !/\d/.test(String(documento ?? ''))) throw new Error('Para marcar NF recebida, informe o número da nota.');
+};
+
 // NF recebida exige o número da nota (ata com a Mariana, 14/12). Se a nota já veio com número
 // (planilha, SEFAZ), aproveita; se não, pede. numeroNF opcional atualiza o documento.
 export function definirStatusDocumento(obra, lancamentoId, status, quem, numeroNF) {
   if (!Object.values(STATUS_DOC).includes(status)) throw new Error('Situação de documento inválida.');
-  if (!quem || !String(quem).trim()) throw new Error('Informe quem está alterando.');
+  const q = exigirQuem(quem, 'Informe quem está alterando.');
   return {
     ...obra,
     lancamentos: obra.lancamentos.map((l) => {
       if (l.id !== lancamentoId) return l;
       const documento = numeroNF != null && String(numeroNF).trim() ? String(numeroNF).trim() : l.documento;
-      if (status === STATUS_DOC.NF && !/\d/.test(String(documento ?? ''))) throw new Error('Para marcar NF recebida, informe o número da nota.');
-      return { ...l, documento, statusDocumento: status, documentoAlteradoPor: String(quem).trim(), documentoAlteradoEm: new Date().toISOString() };
+      exigirNumeroNF(status, documento);
+      return { ...l, documento, statusDocumento: status, documentoAlteradoPor: q, documentoAlteradoEm: agora() };
     }),
   };
 }
@@ -351,14 +356,13 @@ export function alternarVerbaInterna(obra, codigo) {
 }
 
 // ---------- Avisos ----------
-const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function definirDestinatarios(obra, destinatarios) {
   const limpos = destinatarios
     .map((d) => ({ nome: String(d.nome || '').trim(), email: String(d.email || '').trim().toLowerCase() }))
     .filter((d) => d.nome || d.email);
   for (const d of limpos) {
     if (!d.nome) throw new Error(`Falta o nome de ${d.email}.`);
-    if (d.email && !RE_EMAIL.test(d.email)) throw new Error(`E-mail inválido: ${d.email}`);
+    if (d.email && !ehEmail(d.email)) throw new Error(`E-mail inválido: ${d.email}`);
   }
   if (!limpos.length) throw new Error('Deixe pelo menos uma pessoa recebendo os avisos.');
   return { ...obra, avisos: { ...(obra.avisos || {}), destinatarios: limpos } };
@@ -402,7 +406,7 @@ export function problemasDoRateio(obra, valor, aplicacoes) {
   return erros;
 }
 
-export function validarRateio(obra, valor, aplicacoes) {
+function validarRateio(obra, valor, aplicacoes) {
   const erros = problemasDoRateio(obra, valor, aplicacoes);
   if (erros.length) throw new Error(erros.join(' '));
 }
@@ -411,35 +415,35 @@ export function pendentes(obra) {
   return obra.lancamentos.filter((l) => l.aplicacoes.length === 0);
 }
 
-// Apropria (ou reapropria) um lançamento. Devolve uma obra nova; não altera a original.
 // Desfaz uma compra lançada errada ou repetida. Só as lançadas aqui: as da planilha são corrigidas na planilha.
 // Nada some em silêncio: a compra vai para "excluidas", com motivo, nome e hora.
 export function excluirCompra(obra, lancamentoId, motivo, quem) {
-  const l = obra.lancamentos.find((x) => x.id === lancamentoId), q = String(quem || '').trim(), m = String(motivo || '').trim();
+  const l = obra.lancamentos.find((x) => x.id === lancamentoId), m = String(motivo || '').trim();
   if (!l) throw new Error('Compra não encontrada.');
   if (l.origem !== 'app') throw new Error('Esta compra veio da planilha: corrija na planilha e traga a versão atualizada.');
   if (['financeiro-ok', 'pago'].includes(l.pagamento?.estado)) throw new Error('Esta compra já está liberada ou paga. Desfaça em Contas a pagar antes de excluir.');
   if (!m) throw new Error('Escreva o motivo da exclusão.');
-  if (!q) throw new Error('Informe quem está excluindo.');
+  const q = exigirQuem(quem, 'Informe quem está excluindo.');
   return { ...obra, lancamentos: obra.lancamentos.filter((x) => x.id !== lancamentoId),
-    excluidas: [...(obra.excluidas || []), { id: l.id, compra: l, motivo: m, por: q, em: new Date().toISOString() }] };
+    excluidas: [...(obra.excluidas || []), { id: l.id, compra: l, motivo: m, por: q, em: agora() }] };
 }
 
+// Apropria (ou reapropria) um lançamento. Devolve uma obra nova; não altera a original.
 export function apropriar(obra, lancamentoId, aplicacoes, quem) {
-  if (!quem || !String(quem).trim()) throw new Error('Informe quem está apropriando.');
+  const q = exigirQuem(quem, 'Informe quem está apropriando.');
   const l = obra.lancamentos.find((x) => x.id === lancamentoId);
   if (!l) throw new Error('Lançamento não encontrado.');
   validarRateio(obra, l.valor, aplicacoes);
   const atualizado = {
     ...l,
     aplicacoes: aplicacoes.map((a) => ({ codigo: a.codigo, valor: a.valor })),
-    apropriadoPor: String(quem).trim(),
-    apropriadoEm: new Date().toISOString(),
+    apropriadoPor: q,
+    apropriadoEm: agora(),
   };
   return {
     ...obra,
     lancamentos: obra.lancamentos.map((x) => (x.id === lancamentoId ? atualizado : x)),
-    escopo: l.tipo === TIPO.REALIZADO ? marcarEmAndamento(obra.escopo, atualizado.aplicacoes.map((a) => a.codigo), String(quem).trim()) : obra.escopo,
+    escopo: l.tipo === TIPO.REALIZADO ? marcarEmAndamento(obra.escopo, atualizado.aplicacoes.map((a) => a.codigo), q) : obra.escopo,
   };
 }
 
@@ -447,25 +451,24 @@ export function apropriar(obra, lancamentoId, aplicacoes, quem) {
 // apropriada (pode ratear); sem aplicação, cai em "Para apropriar".
 export const FORMAS_PAGAMENTO = { boleto: 'Boleto', cartao: 'Cartão', caixinha: 'Caixinha', pix: 'Pix', outro: 'Outro' };
 export function registrarCompra(obra, { data, fornecedor, documento = '', statusDocumento, formaPagamento = '', valor, observacao = '', aplicacoes = [] }, quem) {
-  if (!quem || !String(quem).trim()) throw new Error('Informe quem está lançando.');
+  const q = exigirQuem(quem, 'Informe quem está lançando.');
   if (!String(fornecedor || '').trim()) throw new Error('Informe o fornecedor.');
   if (!Number.isInteger(valor) || valor <= 0) throw new Error('Informe um valor maior que zero.');
-  if (data && !/^\d{4}-\d{2}-\d{2}$/.test(data)) throw new Error('Data inválida.');
+  if (data && !ehData(data)) throw new Error('Data inválida.');
   if (formaPagamento && !FORMAS_PAGAMENTO[formaPagamento]) throw new Error('Forma de pagamento inválida.');
   const st = statusDocumento || classificarDocumento(documento);
   if (!Object.values(STATUS_DOC).includes(st)) throw new Error('Situação de documento inválida.');
-  if (st === STATUS_DOC.NF && !/\d/.test(String(documento))) throw new Error('Para marcar NF recebida, informe o número da nota.');
+  exigirNumeroNF(st, documento);
   if (aplicacoes.length) validarRateio(obra, valor, aplicacoes);
-  const agora = new Date().toISOString();
-  const q = String(quem).trim();
+  const em = agora();
   const l = {
-    id: `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-    tipo: TIPO.REALIZADO, origem: 'app', data: data || agora.slice(0, 10),
+    id: novoId('app', 5),
+    tipo: TIPO.REALIZADO, origem: 'app', data: data || em.slice(0, 10),
     fornecedor: String(fornecedor).trim(), documento: String(documento).trim(), statusDocumento: st,
     formaPagamento, valor, codigoOriginal: null, faturamentoDireto: false, observacao: String(observacao).trim(),
     aplicacoes: aplicacoes.map((a) => ({ codigo: a.codigo, valor: a.valor })),
-    registradoPor: q, registradoEm: agora,
-    ...(aplicacoes.length ? { apropriadoPor: q, apropriadoEm: agora } : {}),
+    registradoPor: q, registradoEm: em,
+    ...(aplicacoes.length ? { apropriadoPor: q, apropriadoEm: em } : {}),
     sugestoes: [],
   };
   return {
@@ -570,7 +573,7 @@ export function extrato(obra, codigo) {
 
 // Pedido via Suprimentos (CV). Não grava nada; só avalia.
 // Regra de 14/12: acima da meta alerta; acima do custo trava (precisa de autorização).
-export function limiteDeTrava(pos) {
+function limiteDeTrava(pos) {
   return pos.custo;
 }
 
@@ -586,7 +589,6 @@ export function avaliarPedidoCV(pos, valor, destinatarios = REGRAS.destinatarios
     limiteTrava: trava,
     saldoAntes: pos.saldo,
     saldoDepois: pos.meta - depois,
-    saldoCustoDepois: pos.custo - depois,
     precisaAutorizacaoDe: nivel === 'autorizacao' ? REGRAS.autorizadores : [],
     avisar: nivel === 'ok' ? [] : destinatarios,
   };
@@ -599,8 +601,6 @@ export function avaliarCompraCA(pos, valor, destinatarios = REGRAS.destinatarios
     trava: false,
     desvio: statusDaPosicao({ meta: pos.meta, custo: pos.custo, consumido: depois }),
     avisar: depois > pos.meta ? destinatarios : [],
-    saldoAntes: pos.saldo,
-    saldoDepois: pos.meta - depois,
   };
 }
 

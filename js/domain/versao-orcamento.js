@@ -6,6 +6,7 @@
 import { folhas, posicoes, metaDoItem, sugerirVerbasInternas, marcarEmAndamento, TIPO } from './obra.js';
 import { nomesParecidos } from './notas.js';
 import { norm } from './texto.js';
+import { agora, exigirQuem } from './comum.js';
 
 const disc = (codigo) => String(codigo).split('.')[0];
 const nomeDisc = (itens) => { const m = new Map(itens.filter((i) => i.nivel === 1).map((i) => [i.codigo, norm(i.descricao)])); return (i) => m.get(disc(i.codigo)) || ''; };
@@ -33,7 +34,8 @@ function parear(antes, depois) {
 
 // Notas da aba NOTAS que ainda não estão na obra. Quem lança só no sistema não usa isto.
 function compararNotas(obra, proposta) {
-  let velhas = obra.lancamentos.filter((l) => l.origem !== 'app'), novas = [...proposta.lancamentos];
+  const velhas = obra.lancamentos.filter((l) => l.origem !== 'app');
+  let novas = proposta.lancamentos;
   const doc = (l) => norm(l.documentoAnterior?.documento ?? l.documento);
   for (const igual of [(a, b) => norm(a.fornecedor) === norm(b.fornecedor) && a.valor === b.valor && doc(a) === doc(b), (a, b) => a.linhaPlanilha === b.linhaPlanilha && a.valor === b.valor, (a, b) => norm(a.fornecedor) === norm(b.fornecedor) && a.valor === b.valor]) {
     novas = novas.filter((n) => { const i = velhas.findIndex((v) => igual(v, n)); if (i < 0) return true; velhas.splice(i, 1); return false; });
@@ -64,8 +66,7 @@ export const nadaMudou = (c) => !c.novos.length && !c.removidos.length && !c.val
 
 // destinos: { códigoAntigo: códigoNovo | '' }  ('' = volta para a fila). notas: ids da planilha nova para trazer.
 export function aplicarOrcamento(obra, proposta, { destinos = {}, notas = [], metaPct = obra.metaPct } = {}, quem) {
-  const q = String(quem ?? '').trim();
-  if (!q) throw new Error('Informe quem está atualizando.');
+  const q = exigirQuem(quem, 'Informe quem está atualizando.');
   const c = compararOrcamento(obra, proposta);
   const validos = new Set(folhas(proposta).map((i) => i.codigo));
   const para = new Map(c.pares.map((p) => [p.de.codigo, p.para.codigo]));
@@ -123,7 +124,7 @@ export function aplicarOrcamento(obra, proposta, { destinos = {}, notas = [], me
     ...(obra.avancos ? { avancos: obra.avancos.map((a) => ({ ...a, disciplina: discPara.get(a.disciplina) })).filter((a) => a.disciplina) } : {}),
     ...(obra.linhaBase ? { linhaBase: { ...obra.linhaBase, orcamentoMudou: obra.linhaBase.orcamentoMudou || c.custo[0] !== c.custo[1], linhas: obra.linhaBase.linhas.map((l) => ({ ...l, codigo: discPara.get(l.codigo) || l.codigo })) } } : {}),
     origem: { ...proposta.origem },
-    versoesOrcamento: [...(obra.versoesOrcamento || []), { arquivo: obra.origem?.arquivo || '', custo: c.custo[0], n: c.n[0], ate: new Date().toISOString(), trocadaPor: q }],
+    versoesOrcamento: [...(obra.versoesOrcamento || []), { arquivo: obra.origem?.arquivo || '', custo: c.custo[0], n: c.n[0], ate: agora(), trocadaPor: q }],
   };
   const total = (ls) => ls.reduce((s, l) => s + l.valor, 0);
   if (total(nova.lancamentos) !== total(obra.lancamentos) + total(trazidas)) throw new Error('A soma das compras não fechou. Nada foi alterado.');

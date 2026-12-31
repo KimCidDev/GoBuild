@@ -2,6 +2,7 @@
 // Papéis (atas de 14/12 e conversa de 19/12): a Ana é a ponte com a obra e lança as compras; a Mariana
 // cuida de notas e pagamentos; o Marcelo, do orçamento, do cronograma e dos documentos; a diretoria decide.
 import { REGRAS } from './regras.js';
+import { diaLocal } from './comum.js';
 import { curvaABC, escopoDoItem, diasAte, folhasDaMeta, posicoes, pendentes, somarDias, AGUARDANDO_NOTA, STATUS_CONTRATACAO } from './obra.js';
 import { curvaS, lerCurva } from './curva-s.js';
 import { pagamentoDe, boletosDe } from './financeiro.js';
@@ -15,12 +16,11 @@ export const PAPEIS = {
 // Preço de venda e BDI não aparecem para quem tem acesso limitado (resumo de 14/12).
 export const vePrecoDeVenda = (papel) => papel !== 'suprimentos';
 
-const isoDe = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const s = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 // Itens que pesam no custo (classes A e B) e ainda não têm contrato nem compra, do prazo mais próximo ao mais distante.
-export function faltaContratar(obra, classes = ['A', 'B']) {
-  return curvaABC(obra).filter((l) => classes.includes(l.classe))
+export function faltaContratar(obra) {
+  return curvaABC(obra).filter((l) => l.classe !== 'C')
     .map((l) => ({ ...l, escopo: escopoDoItem(obra, l.item.codigo) }))
     .filter((l) => l.escopo.status === STATUS_CONTRATACAO.NAO)
     .sort((a, b) => (a.escopo.entrada || '9999').localeCompare(b.escopo.entrada || '9999') || b.valor - a.valor);
@@ -36,7 +36,7 @@ export function contasAte(obra, ate) {
 
 // extra: { notas: nº para conferir na empresa, fila: contagem de Contas a pagar, copiaEm: última cópia baixada }
 export function tarefasDeHoje(obra, papel, extra = {}, hoje = new Date()) {
-  const dia = isoDe(hoje), r = [];
+  const dia = diaLocal(hoje), r = [];
   const add = (cond, tom, texto, ir) => { if (cond) r.push({ tom, texto, ir }); };
   const ps = posicoes(obra), fs = folhasDaMeta(obra);
   const n = (st) => fs.filter((f) => ps.get(f.codigo).status === st).length;

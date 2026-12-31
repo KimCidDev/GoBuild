@@ -98,7 +98,7 @@ export function modCronogramaBN(alvo, obra, base, ctx) {
   document.getElementById('bnSemana').onchange = (e) => { semanaFoco = Number(e.target.value); if (semanaFoco) visao = 'diaria'; redesenhar(); };
   document.getElementById('bnPrazo').onchange = (e) => aplicar((o, q) => definirPrazo(o, e.target.value, q));
   document.getElementById('bnInicio').onchange = (e) => aplicar((o) => definirCadastro(o, { dataInicio: e.target.value || null }));
-  document.getElementById('bnOrdenar').onclick = () => aplicar((o, q) => ordenarPorInicio(o, q));
+  document.getElementById('bnOrdenar').onclick = () => aplicar(ordenarPorInicio);
   document.getElementById('bnAdd').onclick = () => aplicar((o, q) => adicionarTarefa(o, { nome: document.getElementById('bnNova').value, responsavel: document.getElementById('bnNovaResp').value }, q));
 
   alvo.querySelectorAll('tr[data-t]').forEach((tr) => {
@@ -110,20 +110,19 @@ export function modCronogramaBN(alvo, obra, base, ctx) {
 
   // Pintar: aperta num quadradinho e arrasta pela linha; ao soltar, grava tudo de uma vez.
   let pintando = null;
+  const diasDe = (td) => td.dataset.dias.split(',').map(Number);
+  const pintar = (td) => { td.classList.toggle('on', pintando.valor); diasDe(td).forEach((d) => pintando.dias.add(d)); };
   const tbody = alvo.querySelector('table.bn tbody');
   tbody.addEventListener('mousedown', (e) => {
     const td = e.target.closest('td.q'); if (!td) return;
     e.preventDefault();
     pintando = { tr: td.parentElement, valor: !td.classList.contains('on'), dias: new Set() };
-    td.classList.toggle('on', pintando.valor);
-    td.dataset.dias.split(',').forEach((d) => pintando.dias.add(Number(d)));
+    pintar(td);
   });
   tbody.addEventListener('mouseover', (e) => {
     if (!pintando) return;
     const td = e.target.closest('td.q');
-    if (!td || td.parentElement !== pintando.tr) return;
-    td.classList.toggle('on', pintando.valor);
-    td.dataset.dias.split(',').forEach((d) => pintando.dias.add(Number(d)));
+    if (td?.parentElement === pintando.tr) pintar(td);
   });
   const soltar = () => {
     if (!pintando) return;
@@ -136,7 +135,7 @@ export function modCronogramaBN(alvo, obra, base, ctx) {
   tbody.addEventListener('touchend', (e) => {
     const td = e.target.closest('td.q'); if (!td) return;
     e.preventDefault();
-    aplicar((o, q) => marcarDias(o, td.parentElement.dataset.t, td.dataset.dias.split(',').map(Number), !td.classList.contains('on'), q));
+    aplicar((o, q) => marcarDias(o, td.parentElement.dataset.t, diasDe(td), !td.classList.contains('on'), q));
   });
 
   // Arrastar e soltar a linha pela alça ⠿.

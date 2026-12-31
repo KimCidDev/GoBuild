@@ -4,7 +4,7 @@
 import { posicoes, folhasDaMeta, ehDescendente } from './obra.js';
 import { brl } from './dinheiro.js';
 
-export const GRUPOS_RECADO = [
+const GRUPOS_RECADO = [
   ['passou', '🔴 *PASSOU DO LIMITE*: não comprar sem falar com o escritório', (p) => p.saldo < 0],
   ['perto', '🟡 *ACABANDO*', (p) => p.saldo >= 0 && p.status === 'perto'],
   ['livre', '🟢 *PODE COMPRAR*', (p) => p.saldo > 0 && p.status === 'ok'],

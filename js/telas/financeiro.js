@@ -18,7 +18,7 @@ let filtro = 'definir';
 let busca = '';
 
 // Em que aba da fila o lançamento está. Só entram compras com NF recebida (compra × NF).
-export function etapaFinanceira(l) {
+function etapaFinanceira(l) {
   const pg = pagamentoDe(l).estado;
   if (pg === 'pago') return 'pago';
   if (pg === 'financeiro-ok') return 'ok';
@@ -94,6 +94,7 @@ export function gavetaFinanceiro(obraId, lancId, ctx) {
   const cnpjEmit = l.cnpjEmitente || forn?.documento || '';
   const pg = pagamentoDe(l);
   const bs = boletosDe(l);
+  const cob = estadoCobranca(l);
   const pend = pendenciasFinanceiroOK({ ...l, cnpjEmitente: cnpjEmit });
   const empresa = store.empresa();
   const reabrir = () => { render(); gavetaFinanceiro(obraId, lancId, ctx); };
@@ -127,7 +128,7 @@ export function gavetaFinanceiro(obraId, lancId, ctx) {
       ${l.nota?.parcelas?.length ? `<p class="peq" style="margin-top:8px">📄 Vencimentos que vieram na nota: ${l.nota.parcelas.map((p) => `<strong>${dataCurta(p.vencimento)}</strong> ${brl(p.valor)}`).join(' · ')}</p>` : ''}
 
       ${l.formaPagamento === 'boleto' ? `
-        <h3>Boletos <span class="pill ${estadoCobranca(l) === 'conferido' ? 's-nf' : estadoCobranca(l) === 'em-conferencia' ? 's-estouro' : 's-perto'}">${esc(ESTADO_COBRANCA[estadoCobranca(l)])}</span>
+        <h3>Boletos <span class="pill ${cob === 'conferido' ? 's-nf' : cob === 'em-conferencia' ? 's-estouro' : 's-perto'}">${esc(ESTADO_COBRANCA[cob])}</span>
           ${bs.length ? `<span class="mudo peq">soma ${brl(somaParcelas(l))} de ${brl(l.valor)}</span>` : ''}</h3>
         ${l.cobranca?.solicitadoEm ? `<p class="mudo peq">Solicitado por ${esc(l.cobranca.solicitadoPor)} em ${dataBR(l.cobranca.solicitadoEm)}${l.cobranca.para ? ` para ${esc(l.cobranca.para)}` : ''}. O acompanhamento das respostas por e-mail entra com o servidor (fase 2).</p>` : ''}
         ${travado ? '' : `<button class="btn" id="solicitar">✉ Solicitar boleto</button> <span class="mudo peq">${forn?.email ? `abre um e-mail para ${esc(forn.email)} para você revisar e enviar` : 'fornecedor sem e-mail no cadastro: o e-mail abre sem destinatário'}</span>`}
