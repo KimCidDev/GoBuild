@@ -374,3 +374,20 @@ test('apropriação rápida: cada nota pendente vai inteira para o item mais pro
   assert.equal(r.obra.lancamentos.find((l) => l.id === 'p1').apropriacaoRapida, true);
   assert.equal(posicoes(r.obra).get('14.2.3').realizado, R(130));
 });
+
+test('compra errada: sai das contas, com motivo e histórico; planilha e compra paga ficam', async () => {
+  const { registrarCompra, excluirCompra } = await import('../js/domain/obra.js');
+  let obra = criarObra({ nome: 'X', metaPct: 0.20, itens: itensPintura() });
+  obra = registrarCompra(obra, { fornecedor: 'Tintas Sul', valor: R(100), documento: 'NF 55', aplicacoes: [{ codigo: '14.2.3', valor: R(100) }] }, 'Ana');
+  const id = obra.lancamentos.at(-1).id;
+  assert.throws(() => excluirCompra(obra, id, ' ', 'Ana'), /motivo/);
+  assert.throws(() => excluirCompra(obra, id, 'repetida', ''), /quem/);
+  const nova = excluirCompra(obra, id, 'repetida', 'Ana');
+  assert.equal(nova.lancamentos.length, 0);
+  assert.equal(posicoes(nova).get('14.2.3').realizado, 0);
+  assert.equal(obra.lancamentos.length, 1);
+  assert.deepEqual([nova.excluidas[0].motivo, nova.excluidas[0].por, nova.excluidas[0].compra.valor], ['repetida', 'Ana', R(100)]);
+  const com = (x) => ({ ...obra, lancamentos: [{ ...obra.lancamentos[0], ...x }] });
+  assert.throws(() => excluirCompra(com({ origem: 'planilha-notas' }), id, 'x', 'Ana'), /planilha/);
+  assert.throws(() => excluirCompra(com({ pagamento: { estado: 'pago' } }), id, 'x', 'Ana'), /paga/);
+});
