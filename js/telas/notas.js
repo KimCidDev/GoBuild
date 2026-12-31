@@ -2,7 +2,7 @@
 // de cada nota e a Mariana aprova. Vale para a empresa toda, porque a nota chega pelo CNPJ da Go!.
 import { lerNota, receberNotas, indexarCompras, acharCandidatos, vinculosPorChave, situacaoDaNota, vincularNota, desvincularNota, compraDaNota, ignorarNota, voltarNota } from '../domain/notas.js';
 import { folhas, itemPorCodigo } from '../domain/obra.js';
-import { normalizarDocumento } from '../domain/financeiro.js';
+import { normalizarDocumento, cnpjValido } from '../domain/financeiro.js';
 import { sugerirPorHistorico } from '../domain/sugestoes.js';
 import { brl, numero } from '../domain/dinheiro.js';
 import { semAcento } from '../domain/texto.js';
@@ -77,7 +77,8 @@ export function viewNotas({ app, gaveta, ir, voltar }) {
     ${temTreino ? `<label class="sugere" style="cursor:pointer;margin:0 0 12px"><input type="checkbox" id="modoTreino" ${treino ? 'checked' : ''}> <span><strong>Modo treino</strong>: ligar as notas só às obras de treino. ${treino ? 'Nada aqui vale para as obras de verdade.' : ''}</span></label>` : ''}
     <label class="solta solta-menor" id="soltaXml"><strong>Trazer notas (XML)</strong><span class="mudo">Arraste os arquivos ou a pasta inteira aqui, ou clique para escolher os arquivos</span><input type="file" id="arqXml" accept=".xml,text/xml" multiple hidden></label>
     <div class="linha-acoes" style="justify-content:flex-start;margin:8px 0 12px"><button class="btn" id="pastaXml">📁 Ler a pasta das notas</button><input type="file" id="inPasta" webkitdirectory multiple hidden>
-      <a class="peq" href="#/captador">Como buscar as notas na SEFAZ →</a>${cnpj ? '' : '<span class="peq neg">Cadastre o CNPJ da Go! em Avisos e regras de uma obra, para o sistema conferir o destinatário.</span>'}</div>
+      <a class="peq" href="#/captador">Como buscar as notas na SEFAZ →</a></div>
+    ${cnpj ? '' : '<div class="linha-doc"><span class="peq"><strong>CNPJ da Go!</strong> para conferir se a nota é mesmo da empresa:</span><input type="text" id="cnpjGo" placeholder="00.000.000/0000-00" style="width:190px"><button class="btn" id="salvaCnpjGo">Salvar</button><span class="peq" id="msgCnpjGo"></span></div>'}
     <div id="msgXml">${recado}</div>
     ${alertas.length ? `<div class="erros"><strong>${alertas.length} nota(s) cancelada(s) pelo fornecedor já estava(m) ligada(s) a uma compra.</strong> Veja em Canceladas antes de pagar.</div>` : ''}
     <div class="barra-ferr">${seg('filtroNota', filtro, ABAS.filter(([k]) => k !== 'propria' || conta.propria).map(([k, r]) => [k, `${r} (${conta[k]})`]))}
@@ -115,6 +116,11 @@ export function viewNotas({ app, gaveta, ir, voltar }) {
   solta.addEventListener('dragleave', () => solta.classList.remove('arrastando'));
   solta.addEventListener('drop', async (e) => { e.preventDefault(); solta.classList.remove('arrastando'); receber(await arquivosDoArraste(e.dataTransfer)); });
 
+  document.getElementById('salvaCnpjGo')?.addEventListener('click', () => {
+    const v = document.getElementById('cnpjGo').value, m = document.getElementById('msgCnpjGo');
+    if (!cnpjValido(v)) { m.innerHTML = '<span class="neg">CNPJ inválido.</span>'; return; }
+    try { store.definirEmpresa({ ...store.empresa(), cnpj: normalizarDocumento(v) }); redesenhar(); } catch (e) { m.innerHTML = `<span class="neg">${esc(e.message)}</span>`; }
+  });
   document.getElementById('modoTreino')?.addEventListener('change', (e) => { treino = e.target.checked; marcadas.clear(); redesenhar(); });
   ligarSeg(app, 'filtroNota', (v) => { filtro = v; marcadas.clear(); redesenhar(); });
   ligarBusca('buscaNota', (v) => { busca = v; redesenhar(); });
