@@ -11,6 +11,12 @@ import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
 import { fornecedoresGerais } from './domain/cadastros.js';
 import { viewCapa, viewObras, viewOrcamentos, viewClientes, viewFornecedores } from './telas/capa.js';
 import { modBoletos, gavetaFinanceiro, contarFila } from './telas/financeiro.js';
+import { viewNotas } from './telas/notas.js';
+import { viewCopia, baixarObra } from './telas/copia.js';
+import { viewCaptador } from './telas/captador.js';
+import { gavetaRecado } from './telas/recado.js';
+import { modRelatorio } from './telas/relatorio.js';
+import { dataDaCompra } from './domain/curva-s.js';
 import { modCronogramaBN } from './telas/cronograma.js';
 import { previaRapida, apropriarRapido } from './domain/rapida.js';
 import { cnpjValido, normalizarDocumento } from './domain/financeiro.js';
@@ -18,9 +24,10 @@ import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 import { REGRAS } from './domain/regras.js';
 import { semAcento } from './domain/texto.js';
-import { esc, cls, lista, pct, dataBR, ROTULO_STATUS, pill, natPill, seg, ligarSeg, ligarBusca, barra, baixarCSV, LEGENDA_FAIXAS } from './ui/html.js';
+import { ligarOrdenacao } from './ui/ordenar.js';
+import { esc, cls, lista, pct, dataBR, dataCurta, ROTULO_STATUS, pill, natPill, seg, ligarSeg, ligarBusca, barra, baixarCSV, LEGENDA_FAIXAS } from './ui/html.js';
 
-const VERSAO = 'v0.7 · fase 1';
+const VERSAO = 'v0.8 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -33,7 +40,6 @@ const estado = {
   buscaLanc: '',
   filtroDoc: 'todos',
   abcAgrupar: 'item',        // 'item' | 'disciplina'
-  ordemABC: { col: 'valor', dir: -1 }, // ordenar a Curva ABC clicando na coluna (ata 14/12)
   abaAprop: 'fila',          // Apropriações: 'fila' (para apropriar) | 'todas'
 };
 
@@ -62,6 +68,7 @@ function lerQuem(input, ondeAvisar, texto = 'Preencha quem está atualizando.') 
 window.addEventListener('hashchange', render);
 // Primeiro desenho só depois que o módulo inteiro carregou (menus e constantes definidos mais abaixo).
 queueMicrotask(render);
+ligarOrdenacao();
 
 function render() {
   try { desenhar(); } catch (e) {
@@ -79,8 +86,8 @@ function desenhar() {
   const partes = location.hash.replace(/^#\/?/, '').split('/');
   if (partes[0] === 'conferencia') return estado.importacao ? viewConferencia() : ir('#/');
   if (partes[0] === 'obra' && partes[1]) return viewObra(decodeURIComponent(partes[1]), partes[2] || 'visao');
-  const ctx = { app, ir, importarArquivo };
-  const telas = { obras: viewObras, orcamentos: viewOrcamentos, clientes: viewClientes, fornecedores: viewFornecedores };
+  const ctx = { app, ir, importarArquivo, gaveta: ctxGaveta };
+  const telas = { obras: viewObras, orcamentos: viewOrcamentos, clientes: viewClientes, fornecedores: viewFornecedores, notas: viewNotas, copia: viewCopia, captador: viewCaptador };
   return (telas[partes[0]] || viewCapa)(ctx);
 }
 
@@ -264,8 +271,9 @@ const MODULOS = [
   ] },
   { grupo: 'Financeiro', equipes: ['diretoria', 'financeiro'], itens: [
     { id: 'documentos', rotulo: 'Documentos das notas' },
+    { id: 'notas', rotulo: 'Notas fiscais (XML)' },
     { id: 'boletos', rotulo: 'Contas a pagar', contadorFin: true },
-    { id: 'conciliacao', rotulo: 'Conciliação NF, banco e cartão', fase: '2' },
+    { id: 'conciliacao', rotulo: 'Banco e cartão', fase: '2' },
   ] },
   { grupo: 'Relatórios', equipes: ['diretoria', 'engenharia', 'suprimentos', 'financeiro'], itens: [
     { id: 'relatorio', rotulo: 'Previsto × realizado' },
@@ -280,7 +288,7 @@ const ALIAS_MODULO = { lancamentos: 'apropriacoes', apropriar: 'apropriacoes', v
 
 const EM_BREVE = {
   medicoes: { fase: 'Fase 3', texto: 'Contratos de mão de obra de terceiros com parcelas por medição.', itens: ['Contrato gerado a partir do escopo e das condições de pagamento', 'A equipe pede a liberação da parcela; o Anderson aprova (a IA nunca autoriza pagamento)', 'A medição aprovada vira o documento válido do pagamento (hoje é recibo ou nada)'], depende: 'Servidor, login e o modelo de contrato da Go!. Importância 5 de 10: depois do controle por obra.' },
-  conciliacao: { fase: 'Fase 2', texto: 'Conciliação da NF com o pedido, e bancária e de cartão de crédito, sem duplicar despesa.', itens: ['NF da SEFAZ que corresponde a uma compra já lançada vira vínculo, nunca compra nova. Par sugerido por fornecedor/CNPJ, valor aproximado e data; mais de um candidato vai para conferência', 'A Mariana aprova o vínculo NF × pedido, mesmo quando o sistema achou o par; só então fica Conciliado', 'Acompanhar as respostas do pedido de boleto no mesmo e-mail e consultar CNPJ em fonte oficial (situação cadastral não prova que a cobrança é legítima)', 'Verificar se o banco da Go! oferece API ou DDA (boletos registrados para o CNPJ da empresa)','Banco: começar por OFX ou CSV do extrato; o sistema sugere os vínculos com pagamentos e recebimentos e a Mariana confere as diferenças', 'Cartão: conferir a compra contra a fatura e o pagamento da fatura contra o extrato', 'Avaliar a importação direta das notas da SEFAZ', 'Tirar o Conta Azul só depois de um fechamento completo testado com a Mariana e aprovado pelo contador'], depende: 'Servidor e a lista do contador: que dados, documentos e formatos ele recebe hoje.' },
+  conciliacao: { fase: 'Fase 2', texto: 'Conciliação bancária e de cartão de crédito, sem duplicar despesa. A conciliação das notas já funciona em Notas fiscais (XML).', itens: ['Banco: começar por OFX ou CSV do extrato; o sistema sugere os vínculos com pagamentos e recebimentos e a Mariana confere as diferenças', 'Cartão: conferir a compra contra a fatura e o pagamento da fatura contra o extrato', 'Acompanhar as respostas do pedido de boleto no mesmo e-mail', 'Verificar se o banco da Go! oferece API ou DDA (boletos registrados para o CNPJ da empresa)'], depende: 'Servidor e um extrato de exemplo do banco e do cartão.' },
   vencimentos: { fase: 'Fase 2', texto: 'Compromisso, realização e pagamento como eventos separados.', itens: ['Boleto entra em contas a pagar pelo vencimento', 'Saldo da caixinha e do cartão de emergência com alerta de limite', 'Faturamento direto sem gerar conta a pagar da Go! (regra a definir)'], depende: 'Definir qual evento passa o valor para realizado (nota, recebimento ou medição) e os limites de caixinha e cartão.' },
 };
 
@@ -300,6 +308,7 @@ function viewObra(id, modulo) {
   if (!obra) { app.innerHTML = '<div class="vazio">Obra não encontrada neste navegador. <a href="#/obras">Voltar</a></div>'; return; }
   const equipe = store.equipe();
   modulo = ALIAS_MODULO[modulo] || modulo;
+  if (modulo === 'notas') { ir('#/notas'); return; } // a nota chega pelo CNPJ da empresa, não por obra
   if (!moduloVisivel(modulo, equipe)) modulo = 'visao';
   const ps = posicoes(obra);
   const t = totaisDaObra(obra);
@@ -312,7 +321,7 @@ function viewObra(id, modulo) {
   app.innerHTML = `
     <div class="shell">
       <aside class="menu">
-        <div class="menu-obra"><div class="peq mudo">Obra</div><strong>${esc(obra.nome)}</strong></div>
+        <div class="menu-obra">${obra.treino ? '<span class="pill s-perto">TREINO: não vale</span>' : ''}<div class="peq mudo">Obra</div><strong>${esc(obra.nome)}</strong></div>
         <label class="menu-equipe peq">Ver como
           <select id="selEquipe">${Object.entries(EQUIPES).map(([k, r]) => `<option value="${k}" ${k === equipe ? 'selected' : ''}>${r}</option>`).join('')}</select>
         </label>
@@ -345,7 +354,7 @@ function viewObra(id, modulo) {
     apropriacoes: () => modApropriacoes(alvo, obra),
     documentos: () => modDocumentos(alvo, obra, t),
     boletos: () => modBoletos(alvo, obra, ctxGaveta),
-    relatorio: () => modRelatorio(alvo, obra, ps, t),
+    relatorio: () => modRelatorio(alvo, obra, ps, t, base, ctxGaveta),
     cadastro: () => modCadastro(alvo, obra),
     config: () => modConfig(alvo, obra, ps),
   };
@@ -385,7 +394,7 @@ function modVisao(alvo, obra, ps, t, equipe, base) {
       <div class="kpi"><div class="r">Itens</div><div class="v">${fs.length}</div><div class="d"><span class="neg">${cont.estouro} em prejuízo</span> · ${cont['acima-meta']} com meta estourada · ${cont.bateu} bateram a meta · ${cont.perto} perto</div></div>
     </div>
     ${resumoEscopo(obra, base)}
-    ${piores.length ? `<div class="card"><h3>Disciplinas com saldo negativo</h3><div class="tabela-wrap"><table><tbody>
+    ${piores.length ? `<div class="card"><h3>Disciplinas com saldo negativo</h3><div class="tabela-wrap"><table data-sem-ordem><tbody>
       ${piores.map((x) => `<tr class="folha" data-ir="${base}/metas"><td class="cod">${esc(x.d.codigo)}</td><td>${esc(x.d.descricao)}</td><td>${barra(x.p)}</td><td class="num neg">${brl(x.p.saldo)}</td><td>${pill(x.p.status)}</td></tr>`).join('')}
     </tbody></table></div></div>` : ''}` : ''}
 
@@ -393,7 +402,7 @@ function modVisao(alvo, obra, ps, t, equipe, base) {
     <div class="grade-2">
       <div class="card kpi-card ${pend.length ? 'alerta' : ''}" data-ir="${base}/apropriacoes"><div class="r">Para apropriar</div><div class="v">${brl(t.pendente)}</div>
         <div class="d">${pend.length} notas sem item do orçamento · ${comSugestao} já com sugestão do sistema</div></div>
-      <div class="card"><h3>Maiores fornecedores da obra</h3><div class="tabela-wrap"><table><tbody>
+      <div class="card"><h3>Maiores fornecedores da obra</h3><div class="tabela-wrap"><table data-sem-ordem><tbody>
         ${forn.map((f) => `<tr><td>${esc(f.nome)}</td><td class="num mudo">${f.n} ${f.n === 1 ? 'nota' : 'notas'}</td><td class="num">${brl(f.total)}</td></tr>`).join('')}
       </tbody></table></div><a class="peq" href="#/fornecedores">cadastro geral de fornecedores →</a></div>
     </div>` : ''}
@@ -416,13 +425,13 @@ function modOrcamento(alvo, obra, ps) {
     <p class="mudo">O orçamento como veio do Excel, só para consulta. Para mudar, altere a planilha e importe de novo.</p>
     <div class="barra-ferr"><input type="search" id="buscaOrc" placeholder="Buscar código ou descrição" value="${esc(estado.buscaOrc || '')}" style="width:280px">
       <span class="mudo peq">${folhas(obra).length} itens · custo ${brl(folhas(obra).reduce((a, i) => a + i.custo, 0))} · venda ${brl(folhas(obra).reduce((a, i) => a + i.venda, 0))}</span></div>
-    <div class="tabela-wrap"><table>
+    <div class="tabela-wrap"><table data-tabela="orcamento">
       <thead><tr><th>Cód.</th><th>Descrição</th><th>Natureza</th><th class="num">Quant.</th><th class="num">M.O. (R$)</th><th class="num">Material (R$)</th><th class="num">Custo</th><th class="num">Meta</th><th class="num">Venda</th></tr></thead>
       <tbody>${linhas.map((i) => {
         const p = ps.get(i.codigo);
         const recuo = `style="padding-left:${(i.nivel - 1) * 18 + 10}px"`;
-        if (!i.folha) return `<tr class="${i.nivel === 1 ? 'disc' : 'grupo'} sem-clique"><td class="cod">${esc(i.codigo)}</td><td class="desc" ${recuo}>${esc(i.descricao)}</td><td></td><td></td><td></td><td></td><td class="num">${numero(p.custo)}</td><td class="num">${numero(p.meta)}</td><td class="num">${numero(p.venda)}</td></tr>`;
-        return `<tr class="folha" data-item="${esc(i.codigo)}"><td class="cod">${esc(i.codigo)}</td><td class="desc" ${recuo}>${esc(i.descricao)}${ehVerbaInterna(obra, i.codigo) ? ' <span class="pill s-perto">verba interna</span>' : ''}</td>
+        if (!i.folha) return `<tr class="${i.nivel === 1 ? 'disc' : 'grupo'} sem-clique" data-nivel="${i.nivel}"><td class="cod">${esc(i.codigo)}</td><td class="desc" ${recuo}>${esc(i.descricao)}</td><td></td><td></td><td></td><td></td><td class="num">${numero(p.custo)}</td><td class="num">${numero(p.meta)}</td><td class="num">${numero(p.venda)}</td></tr>`;
+        return `<tr class="folha" data-item="${esc(i.codigo)}" data-nivel="${i.nivel}"><td class="cod">${esc(i.codigo)}</td><td class="desc" ${recuo}>${esc(i.descricao)}${ehVerbaInterna(obra, i.codigo) ? ' <span class="pill s-perto">verba interna</span>' : ''}</td>
           <td>${natPill(i.natureza)}</td>
           <td class="num mudo">${i.quantidade != null ? `${i.quantidade.toLocaleString('pt-BR')} ${esc(i.unidade || '')}` : ''}</td>
           <td class="num">${numero(i.custoMO)}</td><td class="num">${numero(i.custoMat)}</td><td class="num">${numero(i.custo)}</td><td class="num">${numero(p.meta)}</td><td class="num">${numero(i.venda)}</td></tr>`;
@@ -433,7 +442,6 @@ function modOrcamento(alvo, obra, ps) {
 
 // ----- Curva ABC -----
 // Classe pelo custo (ata 14/12), com a data de entrada em cada linha e ordenação por coluna.
-const dataCurta = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 
 function modABC(alvo, obra, ps) {
   const ag = estado.abcAgrupar;
@@ -445,22 +453,15 @@ function modABC(alvo, obra, ps) {
   });
   const resumo = { A: { n: 0, v: 0 }, B: { n: 0, v: 0 }, C: { n: 0, v: 0 } };
   for (const l of linhas) { resumo[l.classe].n += 1; resumo[l.classe].v += l.valor; }
-  const { col, dir } = estado.ordemABC;
-  const chave = {
-    classe: (l) => l.classe, codigo: (l) => l.item.codigo.split('.').map((n) => n.padStart(4, '0')).join('.'), descricao: (l) => semAcento(l.item.descricao),
-    valor: (l) => l.valor, entrada: (l) => l.entrada || (l.diaCrono != null ? `~${String(l.diaCrono).padStart(4, '0')}` : '~~'), realizado: (l) => l.p?.realizado ?? 0,
-  }[col] || ((l) => l.valor);
-  linhas.sort((a, b) => { const x = chave(a), y = chave(b); return (x < y ? -1 : x > y ? 1 : 0) * dir || b.valor - a.valor; });
   const cor = { A: 's-acima-meta', B: 's-perto', C: 's-ok' };
   const nome = ag === 'disciplina' ? ['disciplina', 'disciplinas'] : ['item', 'itens'];
-  const th = (c, rot, num) => `<th class="ord ${num ? 'num' : ''} ${col === c ? 'on' : ''}" data-ord="${c}">${rot}${col === c ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
   alvo.innerHTML = `
-    <p class="mudo">Ordena os ${nome[1]} pelo custo e soma o acumulado: até 80% é classe A (onde negociar rende mais), até 95% é B e o resto é C. Clique no título de uma coluna para ordenar; a classe continua definida pelo custo.</p>
+    <p class="mudo">Ordena os ${nome[1]} pelo custo e soma o acumulado: até 80% é classe A (onde negociar rende mais), até 95% é B e o resto é C. A classe é definida sempre pelo custo, qualquer que seja a ordem da tabela.</p>
     <div class="barra-ferr">${seg('abcAgrupar', ag, [['item', 'Por item'], ['disciplina', 'Por disciplina']])}
       ${obra.cadastro?.dataInicio ? '' : `<span class="mudo peq">Sem início da obra no cadastro: a entrada aparece como dia do cronograma. <a href="#/obra/${encodeURIComponent(obra.id)}/cadastro">Informar início →</a></span>`}</div>
     <div class="kpis abc">${['A', 'B', 'C'].map((c) => `<div class="kpi"><div class="r">Classe ${c}</div><div class="v">${resumo[c].n} ${resumo[c].n === 1 ? nome[0] : nome[1]}</div><div class="d">${brl(resumo[c].v)}</div></div>`).join('')}</div>
-    <div class="tabela-wrap"><table>
-      <thead><tr>${th('classe', 'Classe')}${th('codigo', 'Cód.')}${th('descricao', 'Descrição')}${ag === 'item' ? '<th>Natureza</th>' : ''}${th('entrada', 'Entrada')}${th('valor', 'Custo (R$)', true)}<th class="num">% da obra</th><th class="num">% acumulado</th>${th('realizado', 'Realizado', true)}<th>Situação</th></tr></thead>
+    <div class="tabela-wrap"><table data-tabela="abc-${ag}">
+      <thead><tr><th>Classe</th><th>Cód.</th><th>Descrição</th>${ag === 'item' ? '<th>Natureza</th>' : ''}<th>Entrada</th><th class="num">Custo (R$)</th><th class="num">% da obra</th><th class="num">% acumulado</th><th class="num">Realizado</th><th>Situação</th></tr></thead>
       <tbody>${linhas.map((l) => `<tr class="${ag === 'item' ? 'folha' : 'grupo'}" data-item="${esc(l.item.codigo)}">
         <td><span class="pill ${cor[l.classe]}">${l.classe}</span></td><td class="cod">${esc(l.item.codigo)}</td><td class="desc">${esc(l.item.descricao)}</td>
         ${ag === 'item' ? `<td>${natPill(l.item.natureza)}</td>` : ''}
@@ -468,11 +469,6 @@ function modABC(alvo, obra, ps) {
         <td class="num">${numero(l.valor)}</td><td class="num">${pct(l.pct)}</td><td class="num mudo">${pct(l.pctAcum)}</td><td class="num">${l.p ? numero(l.p.realizado) : ''}</td><td>${l.p ? pill(l.p.status) : ''}</td></tr>`).join('')}</tbody>
     </table></div>`;
   ligarSeg(alvo, 'abcAgrupar', (v) => { estado.abcAgrupar = v; modABC(alvo, obra, ps); });
-  alvo.querySelectorAll('th[data-ord]').forEach((h) => h.addEventListener('click', () => {
-    const c = h.dataset.ord;
-    estado.ordemABC = { col: c, dir: estado.ordemABC.col === c ? -estado.ordemABC.dir : (['valor', 'realizado'].includes(c) ? -1 : 1) };
-    modABC(alvo, obra, ps);
-  }));
   alvo.querySelectorAll('tr.folha[data-item]').forEach((tr) => tr.addEventListener('click', () => gavetaItem(obra.id, tr.dataset.item)));
 }
 
@@ -492,7 +488,7 @@ function modConfig(alvo, obra, ps) {
       <div class="card"><h2>Regras desta obra</h2><dl class="dl">
         <dt>Meta</dt><dd>custo −${pct(obra.metaPct)} (da planilha)</dd>
         <dt>Faixas</dt><dd>dentro &lt; ${pct(REGRAS.pertoDoLimite)} da meta ≤ perto ≤ meta &lt; bateu ≤ meta + ${pct(REGRAS.toleranciaMeta)} &lt; meta estourada ≤ custo &lt; prejuízo</dd>
-        <dt>Pedido CV</dt><dd>acima da meta: alerta · acima do custo: trava <span class="provisorio">confirmar em 17/12</span></dd>
+        <dt>Pedido CV</dt><dd>acima da meta: alerta · acima do custo: trava <span class="provisorio">regra a confirmar</span></dd>
         <dt>Autorizam acima do custo</dt><dd>${esc(lista(REGRAS.autorizadores))}</dd>
         <dt>Confere documentos</dt><dd>${esc(REGRAS.conferenteDocumentos)}</dd></dl>
         <p class="mudo peq">Mudanças de regra são feitas com o Kim, em <code>js/domain/regras.js</code>.</p></div>
@@ -502,7 +498,7 @@ function modConfig(alvo, obra, ps) {
       <p class="mudo peq">Usado para conferir o pagador de cada boleto. Vale para todas as obras e fica só neste navegador.</p></div>
     ${blocoVerbasInternas(obra, ps) || '<div class="card mudo">Nenhum item marcado como verba interna.</div>'}
     <div class="card linha-acoes" style="justify-content:space-between"><span class="mudo peq">Origem: ${esc(obra.origem?.arquivo || '')}, importada ${dataBR(obra.criadaEm)}</span>
-      <button class="btn btn-txt btn-perigo" id="excluir">Excluir obra deste navegador</button></div>`;
+      <span><button class="btn" id="baixaObra">⬇ Baixar cópia</button> <button class="btn btn-txt btn-perigo" id="excluir">Excluir obra deste navegador</button></span></div>`;
   document.getElementById('btnAvisos').onclick = () => gavetaAvisos(obra.id);
   document.getElementById('salvaEmpresa').onclick = () => {
     const v = document.getElementById('cnpjEmpresa').value;
@@ -511,6 +507,7 @@ function modConfig(alvo, obra, ps) {
     try { store.definirEmpresa({ cnpj: normalizarDocumento(v) }); msg.innerHTML = '<span class="ok-tag">✓ salvo</span>'; } catch (e) { msg.innerHTML = `<span class="neg">${esc(e.message)}</span>`; }
   };
   ligarVerbasInternas(alvo, obra.id);
+  document.getElementById('baixaObra').onclick = () => baixarObra(store.obter(obra.id));
   document.getElementById('excluir').onclick = () => {
     if (!confirm(`Excluir "${obra.nome}" deste navegador? As apropriações feitas aqui se perdem. O Excel não é afetado.`)) return;
     try { store.excluir(obra.id); ir('#/'); } catch (e) { alert(e.message); }
@@ -546,15 +543,15 @@ function modEscopo(alvo, obra, base) {
   for (const d of disciplinas) {
     const ls = linhas.filter((l) => (l.f.codigo === d.codigo || ehDescendente(l.f.codigo, d.codigo)) && passa(l));
     if (!ls.length) continue;
-    corpo += `<tr class="disc sem-clique"><td><input type="checkbox" class="sel-disc" data-disc="${esc(d.codigo)}" aria-label="Selecionar ${esc(d.descricao)}"></td><td class="cod">${esc(d.codigo)}</td><td colspan="7">${esc(d.descricao)}</td></tr>`;
+    corpo += `<tr class="disc sem-clique" data-nivel="1"><td><input type="checkbox" class="sel-disc" data-disc="${esc(d.codigo)}" aria-label="Selecionar ${esc(d.descricao)}"></td><td class="cod">${esc(d.codigo)}</td><td colspan="7">${esc(d.descricao)}</td></tr>`;
     for (const l of ls) {
       const origem = l.e.origemEntrada === 'cronograma' ? '<span class="mudo peq">do cronograma</span>'
         : l.e.origemEntrada === 'manual' && l.e.diaCronograma != null ? '<button class="btn-txt peq" data-volta="1" title="Apagar o ajuste e usar a data do cronograma">usar cronograma</button>'
         : !l.e.entrada && l.e.diaCronograma != null ? `<span class="mudo peq">dia ${l.e.diaCronograma}</span>` : '';
-      corpo += `<tr data-cod="${esc(l.f.codigo)}" data-disc="${esc(d.codigo)}"><td><input type="checkbox" class="sel" ${selEscopo.has(l.f.codigo) ? 'checked' : ''} aria-label="Selecionar ${esc(l.f.codigo)}"></td><td class="cod">${esc(l.f.codigo)}</td><td class="desc">${esc(l.f.descricao)}</td>
+      corpo += `<tr data-nivel="2" data-cod="${esc(l.f.codigo)}" data-disc="${esc(d.codigo)}"><td><input type="checkbox" class="sel" ${selEscopo.has(l.f.codigo) ? 'checked' : ''} aria-label="Selecionar ${esc(l.f.codigo)}"></td><td class="cod">${esc(l.f.codigo)}</td><td class="desc">${esc(l.f.descricao)}</td>
         <td class="mudo nw">${l.f.quantidade != null ? `${l.f.quantidade.toLocaleString('pt-BR')} ${esc(l.f.unidade || '')}` : ''}</td>
         <td><input type="date" class="in-data" value="${esc(l.e.entrada || '')}" aria-label="Entrada de ${esc(l.f.codigo)}"> ${origem}</td>
-        <td class="num mudo">${l.dias === null ? '' : l.dias < 0 ? `há ${-l.dias} d` : `${l.dias} d`}</td>
+        <td class="num mudo" data-v="${l.dias ?? ''}">${l.dias === null ? '' : l.dias < 0 ? `há ${-l.dias} d` : `${l.dias} d`}</td>
         <td><span class="pill ${COR_URGENCIA[l.u]}">${ROTULO_URGENCIA[l.u]}</span></td>
         <td><select class="in-status st-${cls(l.e.status)}" aria-label="Status de ${esc(l.f.codigo)}">${Object.entries(ROTULO_CONTRATACAO).map(([k, r]) => `<option value="${k}" ${l.e.status === k ? 'selected' : ''}>${r}</option>`).join('')}</select>
           ${l.e.automatico && l.e.status === 'em-andamento' ? '<div class="mudo peq" title="Marcado na primeira apropriação. Não comprova avanço físico nem contratação.">já tem compra apropriada</div>' : ''}</td>
@@ -585,7 +582,7 @@ function modEscopo(alvo, obra, base) {
       <button class="btn-txt" id="loteLimpar">limpar seleção</button>
     </div>
     <datalist id="dlFornEsc">${fornecedoresGerais(store.listar(), store.fornecedores()).map((f) => `<option value="${esc(f.nome)}"></option>`).join('')}</datalist>
-    <div class="tabela-wrap"><table class="tab-escopo">
+    <div class="tabela-wrap"><table class="tab-escopo" data-tabela="escopo">
       <thead><tr><th><input type="checkbox" id="selTodos" aria-label="Selecionar todos os visíveis"></th><th>Cód.</th><th>Item</th><th>Quant.</th><th>Entrada na obra</th><th class="num">Faltam</th><th>Urgência</th><th>Status</th><th>Fornecedor contratado</th></tr></thead>
       <tbody>${corpo || '<tr><td colspan="9" class="vazio">Nenhum item com esse filtro.</td></tr>'}</tbody>
     </table></div>`;
@@ -628,24 +625,6 @@ function modEscopo(alvo, obra, base) {
   };
 }
 const selEscopo = new Set();
-
-// ----- Relatórios: previsto × realizado por disciplina -----
-function modRelatorio(alvo, obra, ps, t) {
-  const disciplinas = obra.itens.filter((i) => i.nivel === 1);
-  const linhas = disciplinas.map((d) => ({ d, p: ps.get(d.codigo) })).filter((x) => x.p && x.p.custo > 0);
-  alvo.innerHTML = `
-    <p class="mudo">Previsto (meta e custo do orçamento) contra o realizado, por disciplina. Comprometido entra com os pedidos aprovados (fase 2). Verbas internas ficam fora.</p>
-    <div class="tabela-wrap"><table>
-      <thead><tr><th>Cód.</th><th>Disciplina</th><th class="num">Custo (R$)</th><th class="num">Meta (R$)</th><th class="num">Realizado</th><th class="num">Comprometido</th><th class="num">Disponível</th><th class="num">Consumo da meta</th><th>Situação</th></tr></thead>
-      <tbody>${linhas.map(({ d, p }) => `<tr class="folha" data-ir="#/obra/${encodeURIComponent(obra.id)}/metas"><td class="cod">${esc(d.codigo)}</td><td>${esc(d.descricao)}</td>
-        <td class="num">${numero(p.custo)}</td><td class="num">${numero(p.meta)}</td><td class="num">${numero(p.realizado)}</td><td class="num">${p.comprometido ? numero(p.comprometido) : '<span class="mudo">—</span>'}</td>
-        <td class="num ${p.saldo < 0 ? 'neg' : ''}">${numero(p.saldo)}</td><td class="num">${barra(p)}</td><td>${pill(p.status)}</td></tr>`).join('')}
-        <tr class="disc sem-clique"><td></td><td>Total da obra</td><td class="num">${numero(t.custo)}</td><td class="num">${numero(t.meta)}</td><td class="num">${numero(t.realizado)}</td><td class="num">${t.comprometido ? numero(t.comprometido) : '—'}</td>
-          <td class="num ${t.saldo < 0 ? 'neg' : ''}">${numero(t.saldo)}</td><td class="num">${t.meta ? pct((t.realizado + t.comprometido) / t.meta) : '—'}</td><td></td></tr></tbody>
-    </table></div>
-    <p class="mudo peq">Próximo passo (fase 2): físico × financeiro, cruzando o avanço do cronograma com o gasto, e envio por e-mail por setor.</p>`;
-  alvo.querySelectorAll('[data-ir]').forEach((el) => el.addEventListener('click', () => ir(el.dataset.ir)));
-}
 
 // ----- Cadastro da obra (ata 14/12) -----
 function modCadastro(alvo, obra) {
@@ -743,10 +722,10 @@ function abaMetas(alvo, obra, ps) {
     const aberta = filtrando || estado.abertas.has(d.codigo);
     const p = ps.get(d.codigo);
     if (d.folha) { // disciplina sem subitens
-      corpo += `<tr class="folha" data-item="${esc(d.codigo)}"><td class="cod">${esc(d.codigo)}</td><td class="desc"><strong>${esc(d.descricao)}</strong></td>${linhaValores(p)}<td>${pill(p.status)}</td></tr>`;
+      corpo += `<tr class="folha" data-nivel="1" data-item="${esc(d.codigo)}"><td class="cod">${esc(d.codigo)}</td><td class="desc"><strong>${esc(d.descricao)}</strong></td>${linhaValores(p)}<td>${pill(p.status)}</td></tr>`;
       continue;
     }
-    corpo += `<tr class="disc ${aberta ? 'aberta' : ''}" data-disc="${esc(d.codigo)}"><td class="cod"><span class="seta">▸</span>${esc(d.codigo)}</td><td class="desc">${esc(d.descricao)}</td>${linhaValores(p)}<td>${pill(p.status)}</td></tr>`;
+    corpo += `<tr class="disc ${aberta ? 'aberta' : ''}" data-nivel="1" data-disc="${esc(d.codigo)}"><td class="cod"><span class="seta">▸</span>${esc(d.codigo)}</td><td class="desc">${esc(d.descricao)}</td>${linhaValores(p)}<td>${pill(p.status)}</td></tr>`;
     if (!aberta) continue;
     for (const i of membros) {
       if (i.codigo === d.codigo) continue;
@@ -755,8 +734,8 @@ function abaMetas(alvo, obra, ps) {
       const pi = ps.get(i.codigo);
       const recuo = `style="padding-left:${(i.nivel - 1) * 18 + 10}px"`;
       corpo += i.folha
-        ? `<tr class="folha" data-item="${esc(i.codigo)}"><td class="cod">${esc(i.codigo)}</td><td class="desc" ${recuo}>${esc(i.descricao)}</td>${linhaValores(pi)}<td>${pill(pi.status)}</td></tr>`
-        : `<tr class="grupo"><td class="cod">${esc(i.codigo)}</td><td class="desc" ${recuo}>${esc(i.descricao)}</td>${linhaValores(pi)}<td></td></tr>`;
+        ? `<tr class="folha" data-nivel="${i.nivel}" data-item="${esc(i.codigo)}"><td class="cod">${esc(i.codigo)}</td><td class="desc" ${recuo}>${esc(i.descricao)}</td>${linhaValores(pi)}<td>${pill(pi.status)}</td></tr>`
+        : `<tr class="grupo" data-nivel="${i.nivel}"><td class="cod">${esc(i.codigo)}</td><td class="desc" ${recuo}>${esc(i.descricao)}</td>${linhaValores(pi)}<td></td></tr>`;
     }
   }
 
@@ -765,9 +744,10 @@ function abaMetas(alvo, obra, ps) {
       <input type="search" id="busca" placeholder="Buscar código ou descrição" value="${esc(estado.busca)}" style="width:260px">
       ${seg('filtro', estado.filtro, [['todos', 'Todos'], ['desvio', `Meta estourada (${contagem.desvio})`], ['estouro', `Prejuízo (${contagem.estouro})`]])}
       <button class="btn-txt" id="abrirTudo">abrir tudo</button><button class="btn-txt" id="fecharTudo">fechar tudo</button>
+      <button class="btn" id="btRecado" style="margin-left:auto">📲 Saldo para a obra</button>
     </div>
     ${LEGENDA_FAIXAS(REGRAS.pertoDoLimite, REGRAS.toleranciaMeta)}
-    <div class="tabela-wrap"><table>
+    <div class="tabela-wrap"><table data-tabela="metas">
       <thead><tr><th>Cód.</th><th>Descrição</th><th class="num">Meta (R$)</th><th class="num">Comprometido</th><th class="num">Realizado</th><th class="num">Disponível</th><th class="num">Consumo da meta</th><th>Situação</th></tr></thead>
       <tbody>${corpo || '<tr><td colspan="8" class="vazio">Nenhum item com esse filtro.</td></tr>'}</tbody>
     </table></div>
@@ -776,6 +756,7 @@ function abaMetas(alvo, obra, ps) {
   const rerender = () => abaMetas(alvo, obra, ps);
   ligarBusca('busca', (v) => { estado.busca = v; rerender(); });
   ligarSeg(alvo, 'filtro', (v) => { estado.filtro = v; rerender(); });
+  document.getElementById('btRecado').onclick = () => gavetaRecado(obra.id, ctxGaveta);
   document.getElementById('abrirTudo').onclick = () => { disciplinas.forEach((d) => estado.abertas.add(d.codigo)); rerender(); };
   document.getElementById('fecharTudo').onclick = () => { estado.abertas.clear(); rerender(); };
   alvo.querySelectorAll('tr.disc').forEach((tr) => tr.addEventListener('click', () => {
@@ -885,11 +866,14 @@ function abaApropriar(alvo, obra) {
     ${pend.length ? Object.entries(porMotivo).map(([m, ls]) => `
       <div class="card" style="padding:0">
         <div style="padding:14px 14px 4px"><h2>${esc(m === 'app' ? 'Lançadas no app sem item' : MOTIVOS[m] || m)} <span class="mudo peq">· ${ls.length} · ${brl(ls.reduce((a, l) => a + l.valor, 0))}</span></h2></div>
-        ${ls.map((l) => `<div class="cartao-pend">
-          <div><div class="f">${esc(l.fornecedor || 'sem fornecedor')}</div>
-          <div class="mudo peq">${l.documento ? `doc. ${esc(l.documento)} · ` : 'sem nº de documento · '}${origemLanc(l)}${l.codigoOriginal ? ` · código na planilha: <strong>${esc(l.codigoOriginal)}</strong>` : ''}${l.observacao ? ` · ${esc(l.observacao)}` : ''}</div></div>
-          <div style="display:flex;gap:12px;align-items:center"><span class="num"><strong>${brl(l.valor)}</strong></span><button class="btn btn-nav" data-lanc="${esc(l.id)}">Apropriar</button></div>
-        </div>`).join('')}
+        <div class="tabela-wrap sem-borda"><table data-tabela="fila-${esc(m)}">
+          <thead><tr><th>Fornecedor</th><th>Documento</th><th>Data</th><th class="num">Valor (R$)</th><th></th></tr></thead>
+          <tbody>${ls.map((l) => `<tr><td><strong>${esc(l.fornecedor || 'sem fornecedor')}</strong>
+            <div class="mudo peq">${l.origem === 'app' ? `lançada por ${esc(l.registradoPor || '—')}` : `planilha, linha ${l.linhaPlanilha ?? '—'}`}${l.codigoOriginal ? ` · código na planilha: <strong>${esc(l.codigoOriginal)}</strong>` : ''}${l.observacao ? ` · ${esc(l.observacao)}` : ''}</div></td>
+            <td>${esc(l.documento) || '<span class="mudo">sem nº</span>'}</td>
+            <td class="nw" data-v="${esc(dataDaCompra(l) || '')}">${dataCurta(dataDaCompra(l)) || '<span class="mudo">sem data</span>'}</td>
+            <td class="num"><strong>${numero(l.valor)}</strong></td>
+            <td class="num"><button class="btn btn-nav" data-lanc="${esc(l.id)}">Apropriar</button></td></tr>`).join('')}</tbody></table></div>
       </div>`).join('') : '<div class="card vazio">✓ Tudo apropriado. Todas as notas desta obra chegam a um item do orçamento.</div>'}
     ${feitas.length ? `<p class="mudo peq">${feitas.length} lançamento(s) já apropriados aqui. Aparecem no extrato de cada item com o nome de quem apropriou.</p>` : ''}`;
   alvo.querySelectorAll('[data-lanc]').forEach((b) => b.addEventListener('click', () => gavetaApropriar(obra.id, b.dataset.lanc)));
@@ -903,11 +887,11 @@ function abaLancamentos(alvo, obra) {
     <div class="barra-ferr"><input type="search" id="buscaL" placeholder="Fornecedor, documento ou código" value="${esc(estado.buscaLanc)}" style="width:300px">
       ${seg('filtroDoc', estado.filtroDoc, [['todos', 'Todos'], ...Object.entries(ROTULO_DOC)])}
       <span class="mudo peq">${ls.length} de ${obra.lancamentos.length}</span></div>
-    <div class="tabela-wrap"><table>
-      <thead><tr><th>Origem</th><th>Fornecedor</th><th>Documento</th><th>Situação</th><th class="num">Valor (R$)</th><th>Aplicação</th><th>Apropriado por</th></tr></thead>
+    <div class="tabela-wrap"><table data-tabela="compras">
+      <thead><tr><th>Data</th><th>Fornecedor</th><th>Documento</th><th>Situação</th><th class="num">Valor (R$)</th><th>Aplicação</th><th>Apropriado por</th></tr></thead>
       <tbody>${ls.map((l) => `<tr class="folha" data-lanc="${esc(l.id)}">
-        <td class="mudo nw peq">${origemLanc(l)}</td><td>${esc(l.fornecedor)}</td><td>${esc(l.documento) || '<span class="mudo">—</span>'}</td>
-        <td>${pill(l.statusDocumento, ROTULO_DOC[l.statusDocumento])}</td>
+        <td class="nw" data-v="${esc(dataDaCompra(l) || '')}">${dataCurta(dataDaCompra(l)) || '<span class="mudo">sem data</span>'}<div class="mudo peq">${l.origem === 'app' ? esc(l.registradoPor || 'app') : `planilha, linha ${l.linhaPlanilha ?? '—'}`}</div></td><td>${esc(l.fornecedor)}</td><td>${esc(l.documento) || '<span class="mudo">—</span>'}</td>
+        <td>${pill(l.statusDocumento, l.nota ? '✓ NF conciliada' : ROTULO_DOC[l.statusDocumento])}</td>
         <td class="num">${numero(l.valor)}</td>
         <td>${l.aplicacoes.length ? l.aplicacoes.map((a) => `${esc(a.codigo)}${l.aplicacoes.length > 1 ? ` <span class="mudo">(${numero(a.valor)})</span>` : ''}`).join(', ') : pill('acima-meta', 'para apropriar')}</td>
         <td class="mudo">${l.apropriadoPor ? `${esc(l.apropriadoPor)} · ${dataBR(l.apropriadoEm)}${l.apropriacaoRapida ? ' · ⚡ rápida' : ''}` : (l.aplicacoes.length ? 'planilha' : '')}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhuma compra com esse filtro.</td></tr>'}</tbody>
@@ -968,7 +952,7 @@ function gavetaItem(obraId, codigo) {
         : '<span>Conta na meta de compras.</span>'}
         <button class="btn-txt" id="togInterna">${p.interna ? 'voltar para a meta de compras' : 'tratar como verba interna'}</button></div>
       <div class="simula">
-        <h3>Simular um pedido neste item <span class="provisorio">alerta acima da meta · trava acima do custo · confirmar em 17/12</span></h3>
+        <h3>Simular um pedido neste item <span class="provisorio">alerta acima da meta · trava acima do custo · regra a confirmar</span></h3>
         <div style="display:flex;gap:8px;align-items:center"><span>R$</span><input type="text" id="simValor" placeholder="0,00" inputmode="decimal" style="width:140px"><span class="mudo peq">não grava nada</span></div>
         <div class="res" id="simRes"></div>
       </div>

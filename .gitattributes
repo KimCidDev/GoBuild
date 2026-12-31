@@ -1,0 +1,4 @@
+*.ps1 -text
+*.cmd -text
+captador/LEIA-ME.txt -text
+*.zip binary

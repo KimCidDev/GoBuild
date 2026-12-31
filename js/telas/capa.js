@@ -2,15 +2,15 @@
 // Clientes e fornecedores são cadastros gerais, sem duplicar por obra.
 import { totaisDaObra, folhas, posicoes, folhasDaMeta, TIPOS_OBRA } from '../domain/obra.js';
 import { criarCliente, criarFornecedor, salvarNaLista, fornecedoresGerais } from '../domain/cadastros.js';
+import { vinculosPorChave, situacaoDaNota } from '../domain/notas.js';
 import { brl, numero } from '../domain/dinheiro.js';
 import { semAcento } from '../domain/texto.js';
 import { store } from '../store.js';
-import { esc, pct, dataBR, ligarBusca } from '../ui/html.js';
+import { esc, pct, dataBR, ligarBusca, fmtDoc } from '../ui/html.js';
 
 let busca = { clientes: '', fornecedores: '' };
 let editando = { clientes: null, fornecedores: null }; // id em edição, 'novo' ou null
 
-const fmtDoc = (c) => (c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c.length === 11 ? `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}` : c);
 const migalha = (titulo) => `<div class="mudo peq"><a href="#/">Início</a> › ${esc(titulo)}</div>`;
 
 // Resumo gerencial de uma obra (sugestão da ata para o painel geral: meta, realizado,
@@ -32,13 +32,13 @@ function local(o) {
 
 function tabelaObras(obras) {
   const clientes = new Map(store.clientes().map((c) => [c.id, c.nome]));
-  return `<div class="tabela-wrap"><table>
+  return `<div class="tabela-wrap"><table data-tabela="obras">
     <thead><tr><th>Obra</th><th class="num">Meta (R$)</th><th class="num">Realizado</th><th class="num">Comprometido</th><th class="num">Disponível</th><th class="num">Itens com desvio</th><th class="num">Para apropriar</th></tr></thead>
     <tbody>${obras.map((o) => {
       const { t, desvios, prejuizo } = resumoObra(o);
       const c = o.cadastro || {};
       return `<tr class="folha" data-ir="#/obra/${encodeURIComponent(o.id)}">
-        <td><strong>${esc(o.nome)}</strong><div class="mudo peq">${[c.tipo ? (c.tipo === 'outro' ? c.tipoOutro || 'Outro' : TIPOS_OBRA[c.tipo]) : '', clientes.get(c.clienteId), local(o)].filter(Boolean).map(esc).join(' · ') || 'cadastro da obra incompleto'}</div></td>
+        <td><strong>${esc(o.nome)}</strong>${o.treino ? ' <span class="pill s-perto">treino</span>' : ''}<div class="mudo peq">${[c.tipo ? (c.tipo === 'outro' ? c.tipoOutro || 'Outro' : TIPOS_OBRA[c.tipo]) : '', clientes.get(c.clienteId), local(o)].filter(Boolean).map(esc).join(' · ') || 'cadastro da obra incompleto'}</div></td>
         <td class="num">${numero(t.meta)}</td><td class="num">${numero(t.realizado)}</td><td class="num">${t.comprometido ? numero(t.comprometido) : '<span class="mudo">—</span>'}</td>
         <td class="num ${t.saldo < 0 ? 'neg' : ''}">${numero(t.saldo)}</td>
         <td class="num">${desvios ? `<span class="${prejuizo ? 'neg' : ''}">${desvios}${prejuizo ? ` · ${prejuizo} em prejuízo` : ''}</span>` : '<span class="mudo">—</span>'}</td>
@@ -53,11 +53,15 @@ function ligarLinhas(app, ir) {
 export function viewCapa({ app, ir }) {
   const obras = store.listar();
   const forn = fornecedoresGerais(obras, store.fornecedores());
+  const vinc = vinculosPorChave(obras.filter((o) => !o.treino));
+  const nNotas = store.notas().filter((n) => situacaoDaNota(n, vinc, store.empresa().cnpj || '') === 'conferir').length;
   const cartoes = [
     ['#/obras', 'Obras', `${obras.length} ${obras.length === 1 ? 'obra' : 'obras'}`, 'Escopo, cronograma, metas, curva ABC e apropriações de cada obra.'],
     ['#/orcamentos', 'Orçamentos', `${obras.length} importado${obras.length === 1 ? '' : 's'}`, 'O orçamento continua no Excel. Importe a planilha aprovada para criar a obra.'],
+    ['#/notas', 'Notas fiscais', nNotas ? `${nNotas} para conferir` : `${store.notas().length} recebida${store.notas().length === 1 ? '' : 's'}`, 'Notas da SEFAZ e dos fornecedores (XML), ligadas às compras sem o Conta Azul.'],
     ['#/clientes', 'Clientes', `${store.clientes().length} cadastrado${store.clientes().length === 1 ? '' : 's'}`, 'Cadastro geral, usado por todas as obras.'],
     ['#/fornecedores', 'Fornecedores', `${forn.length} no total`, 'Cadastro geral + quem já aparece nas compras de todas as obras.'],
+    ['#/copia', 'Cópia e treino', 'Guardar, levar e praticar', 'Cópia de segurança, passar a obra para outro computador e obra de treino.'],
   ];
   app.innerHTML = `
     <h1>Início</h1>
@@ -79,7 +83,7 @@ export function viewOrcamentos({ app, ir, importarArquivo }) {
   const obras = store.listar();
   app.innerHTML = `${migalha('Orçamentos')}<h1>Orçamentos</h1>
     <p class="mudo">O orçamento continua sendo feito no Excel. Aqui entra a planilha aprovada: o sistema confere quantidades e totais e só então cria a obra com etapas, itens, códigos, custos de material e mão de obra, metas e o cronograma.</p>
-    ${obras.length ? `<div class="card"><div class="tabela-wrap"><table>
+    ${obras.length ? `<div class="card"><div class="tabela-wrap"><table data-tabela="orcamentos">
       <thead><tr><th>Obra</th><th>Planilha</th><th class="num">Itens</th><th class="num">Custo (R$)</th><th class="num">Venda (R$)</th><th class="num">Meta</th><th>Importada</th></tr></thead>
       <tbody>${obras.map((o) => {
         const fs = folhas(o);
@@ -147,7 +151,7 @@ export function viewClientes(ctx) {
     ${emEdicao ? formulario('clientes', emEdicao) : ''}
     <div class="barra-ferr"><input type="search" id="buscaCli" placeholder="Buscar cliente" value="${esc(busca.clientes)}" style="width:260px">
       <button class="btn btn-pri" id="novoCad">+ Novo cliente</button></div>
-    ${lista.length ? `<div class="tabela-wrap"><table>
+    ${lista.length ? `<div class="tabela-wrap"><table data-tabela="clientes">
       <thead><tr><th>Cliente</th><th>CNPJ/CPF</th><th>Contato</th><th>Telefone</th><th>E-mail</th><th class="num">Obras</th><th></th></tr></thead>
       <tbody>${lista.map((c) => `<tr><td><strong>${esc(c.nome)}</strong></td><td class="mudo">${esc(fmtDoc(c.documento || ''))}</td><td>${esc(c.contato)}</td><td>${esc(c.telefone)}</td><td>${esc(c.email)}</td>
         <td class="num">${obras.filter((o) => o.cadastro?.clienteId === c.id).length || '<span class="mudo">—</span>'}</td>
@@ -174,7 +178,7 @@ export function viewFornecedores(ctx) {
     <div class="barra-ferr"><input type="search" id="buscaFor" placeholder="Razão social, fantasia ou CNPJ" value="${esc(busca.fornecedores)}" style="width:260px">
       <span class="mudo peq">${cadastrados.length} cadastrados · ${todos.length} no total</span>
       <button class="btn btn-pri" id="novoCad" style="margin-left:auto">+ Novo fornecedor</button></div>
-    <div class="tabela-wrap"><table>
+    <div class="tabela-wrap"><table data-tabela="fornecedores">
       <thead><tr><th>Fornecedor</th><th>Cadastro</th><th class="num">Obras</th><th class="num">Compras</th><th class="num">Total (R$)</th><th class="num">Sem NF (R$)</th><th></th></tr></thead>
       <tbody>${lista.map((f) => `<tr><td><strong>${esc(f.nome)}</strong>${f.cadastro?.nomeFantasia && f.cadastro.nome !== f.cadastro.nomeFantasia ? `<div class="peq">${esc(f.cadastro.nome)}${f.cadastro.documento ? ` · ${esc(fmtDoc(f.cadastro.documento))}` : ''}</div>` : ''}${f.obras.size ? `<div class="mudo peq">${[...f.obras.values()].slice(0, 3).map(esc).join(', ')}${f.obras.size > 3 ? '…' : ''}</div>` : ''}</td>
         <td>${f.cadastro ? `<span class="pill s-nf">cadastrado</span> <span class="mudo peq">${esc(f.cadastro.categoria || '')}</span>` : '<span class="mudo peq">só nas compras</span>'}</td>

@@ -74,7 +74,7 @@ export function modCronogramaBN(alvo, obra, base, ctx) {
       <label class="peq mudo" style="margin-left:auto">Quem está mexendo <input type="text" id="bnQuem" value="${esc(store.usuario())}" placeholder="Seu nome" style="width:140px"></label>
     </div>
     <div id="bnMsg" class="peq"></div>
-    <div class="bn-wrap"><table class="bn ${visao}">
+    <div class="bn-wrap"><table class="bn ${visao}" data-sem-ordem>
       <thead><tr><th class="bn-nome">Tarefa</th>${cab}</tr></thead>
       <tbody>${linhas || `<tr><td class="bn-nome mudo">Nenhuma tarefa${semanaFoco ? ' nesta semana' : ''}.</td></tr>`}</tbody>
     </table></div>

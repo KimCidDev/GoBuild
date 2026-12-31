@@ -10,15 +10,9 @@ import { acharFornecedor } from '../domain/cadastros.js';
 import { brl, numero, lerValorDigitado } from '../domain/dinheiro.js';
 import { semAcento } from '../domain/texto.js';
 import { store } from '../store.js';
-import { esc, cls, seg, ligarSeg, ligarBusca, dataBR } from '../ui/html.js';
+import { esc, cls, seg, ligarSeg, ligarBusca, dataBR, dataCurta, fmtDoc as fmtDocumento } from '../ui/html.js';
 
-const dataCurta = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
-const fmtDoc = (d) => {
-  const c = normalizarDocumento(d);
-  if (c.length === 14) return `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}`;
-  if (c.length === 11) return `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}`;
-  return c;
-};
+const fmtDoc = (d) => fmtDocumento(normalizarDocumento(d));
 
 let filtro = 'definir';
 let busca = '';
@@ -64,15 +58,16 @@ export function modBoletos(alvo, obra, ctx) {
     <div class="barra-ferr" style="flex-wrap:wrap">${seg('filtroFin', filtro, ABAS.map(([k, r]) => [k, `${r} (${c[k]})`]))}</div>
     <div class="barra-ferr"><input type="search" id="buscaFin" placeholder="Fornecedor ou nº da NF" value="${esc(busca)}" style="width:260px">
       <span class="mudo peq">${comNF.length} compras com NF recebida · ${semNF} ainda sem NF (ficam em Documentos das notas)</span></div>
-    <div class="tabela-wrap"><table>
+    <div class="tabela-wrap"><table data-tabela="contas">
       <thead><tr><th>Fornecedor</th><th>NF</th><th class="num">Valor (R$)</th><th>Pagamento</th><th>Vencimento</th><th>Situação</th><th>Apropriação</th></tr></thead>
       <tbody>${lista.map((l) => {
         const bs = boletosDe(l);
         const venc = l.formaPagamento === 'boleto' ? bs.map((x) => dataCurta(x.vencimento)).filter(Boolean).join(', ') : dataCurta(l.vencimento);
+        const vencPrimeiro = l.formaPagamento === 'boleto' ? bs.map((x) => x.vencimento).filter(Boolean).sort()[0] : l.vencimento;
         const et = etapaFinanceira(l);
         return `<tr class="folha" data-fin="${esc(l.id)}"><td>${esc(l.fornecedor)}</td><td class="nw">${esc(l.documento)}</td><td class="num">${numero(l.valor)}</td>
           <td>${l.formaPagamento ? esc(FORMAS_PAGAMENTO[l.formaPagamento]) : '<span class="mudo">—</span>'}${bs.length ? ` <span class="mudo peq">${bs.length} parc.</span>` : ''}</td>
-          <td class="nw">${venc || '<span class="mudo">—</span>'}</td>
+          <td class="nw" data-v="${esc(vencPrimeiro || '')}">${venc || '<span class="mudo">—</span>'}</td>
           <td><span class="pill ${COR_ETAPA[et]}">${esc(ROTULO_ETAPA[et])}</span>${pagamentoDe(l).dataPagamento ? ` <span class="mudo peq">${dataCurta(pagamentoDe(l).dataPagamento)}</span>` : ''}</td>
           <td>${l.aplicacoes.length ? '<span class="mudo peq">apropriada</span>' : '<span class="pill s-semdata">Não apropriada</span>'}</td></tr>`;
       }).join('') || '<tr><td colspan="7" class="vazio">Nada nesta etapa.</td></tr>'}</tbody>
@@ -129,6 +124,7 @@ export function gavetaFinanceiro(obraId, lancId, ctx) {
         <div class="campo" id="campoVenc" style="${l.formaPagamento === 'boleto' ? 'display:none' : ''}"><label for="fVenc">Vencimento</label><input type="date" id="fVenc" value="${esc(l.vencimento || '')}" ${travado ? 'disabled' : ''}></div>
       </div>
       ${travado ? '' : '<button class="btn" id="salvaPag">Salvar pagamento</button>'}
+      ${l.nota?.parcelas?.length ? `<p class="peq" style="margin-top:8px">📄 Vencimentos que vieram na nota: ${l.nota.parcelas.map((p) => `<strong>${dataCurta(p.vencimento)}</strong> ${brl(p.valor)}`).join(' · ')}</p>` : ''}
 
       ${l.formaPagamento === 'boleto' ? `
         <h3>Boletos <span class="pill ${estadoCobranca(l) === 'conferido' ? 's-nf' : estadoCobranca(l) === 'em-conferencia' ? 's-estouro' : 's-perto'}">${esc(ESTADO_COBRANCA[estadoCobranca(l)])}</span>

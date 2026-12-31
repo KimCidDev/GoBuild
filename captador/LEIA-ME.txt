@@ -1,0 +1,34 @@
+CAPTADOR DE NOTAS - Go! Build
+=============================
+Busca direto na SEFAZ as notas emitidas contra o CNPJ da empresa e salva os XMLs numa pasta.
+Faz o que hoje o Conta Azul faz. Sem mensalidade.
+
+O QUE PRECISA
+- Um computador com Windows 10 ou 11, com internet.
+- O certificado digital da empresa (e-CNPJ) instalado nesse Windows.
+  Se for um arquivo .pfx: dois cliques e siga o assistente. A senha e digitada so ali.
+  Nunca mande o certificado nem a senha por WhatsApp ou e-mail.
+
+COMO USAR
+1. Extraia o ZIP numa pasta (ex.: Documentos\GoBuild-captador).
+2. Dois cliques em "Captar notas.cmd". Na primeira vez ele pergunta o CNPJ.
+   Se o Windows avisar que o arquivo veio da internet: Mais informacoes > Executar assim mesmo.
+3. As notas ficam em Documentos\GoBuild-Notas\XML\ano-mes.
+4. No sistema: Notas fiscais > Ler a pasta das notas > escolha essa pasta.
+Rode uma vez por dia. A SEFAZ exige 1 hora entre uma busca e outra.
+
+RESUMO E NOTA COMPLETA
+A SEFAZ entrega primeiro so um RESUMO das NF-e: fornecedor, valor, data e chave. Ja da para achar a compra.
+O XML completo (itens e vencimentos) so e liberado depois da "Ciencia da Operacao", um registro
+de que a empresa sabe que a nota existe. Ela nao aceita nem confirma a compra, mas e um registro
+fiscal: so ligue depois do OK da Mariana e do contador. Para ligar, abra o Prompt nesta pasta e rode:
+    "Captar notas.cmd" -DarCiencia
+
+ANTES DE CANCELAR O CONTA AZUL
+- Baixe do Conta Azul os XMLs antigos: a SEFAZ so entrega os ultimos 90 dias.
+- Nao deixe os dois buscando ao mesmo tempo: dividem o mesmo limite e a SEFAZ bloqueia por 1 hora.
+- Confirme com o contador o que ele recebe do Conta Azul hoje.
+
+SITUACAO DO TESTE
+Testado com uma SEFAZ simulada (certificado, lotes, bloqueio, ciencia e assinatura).
+Falta o teste com o certificado de verdade, no computador da Go!.

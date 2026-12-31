@@ -6,3 +6,11 @@
 fixtures/
 node_modules/
 .DS_Store
+
+# notas, copias e certificados nunca entram no repositorio
+*.xml
+GoBuild_*.json
+*.pfx
+*.p12
+*.key
+*.crt

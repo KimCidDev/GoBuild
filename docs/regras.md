@@ -95,3 +95,38 @@ Lista de destinatários por obra (nome + e-mail da empresa), configurável na te
 - **Cronograma "batalha naval"** feito no sistema: uma linha por tarefa (começa com as disciplinas e as barras da planilha), um quadradinho por dia; clique ou arraste para pintar; visão diária ou semanal; tarefas da semana; prazo e início da obra; tarefa Go! ou Cliente; arrastar ⠿ para ordenar; adicionar e remover tarefas. A entrada do item no escopo = início + primeiro dia da tarefa da disciplina.
 - **Apropriação rápida** (para fechar obras antigas): cada nota pendente vai inteira para o item mais provável (histórico do fornecedor > código da planilha > descrição parecida), com prévia, seleção e nome de quem aprovou; fica marcada "⚡ rápida" e pode ser corrigida abrindo a nota.
 - **Contas a pagar** (antes "Boletos e pagamentos"), com os 4 passos explicados na própria tela.
+
+## Curva S (v0.8)
+
+Pesquisa feita antes de implementar (blogs do Sienge e do Obra Prima, ajuda do Vobi, artigos de planejamento de obras). O que ficou definido:
+
+- **Três linhas acumuladas, em %** (100% = meta da obra). Cada disciplina pesa o que vale na meta.
+- **Previsto** = cronograma × peso, espalhado por igual nos dias marcados. No início da obra alguém **fixa a linha de base**; mudar o cronograma depois não mexe nela. Refixar é possível e conta a versão.
+- **Executado** = % pronto informado por disciplina, uma vez por semana. Não é deduzido de compra: gasto não comprova avanço.
+- **Gasto** = compras pela data da compra (ou da emissão da nota ligada). Verba interna fora. Compra antes do início entra no dia 0.
+- **Leitura:** previsto × executado mostra **prazo**; executado × gasto mostra **custo**. Diferença de até 3 pontos conta como "no ritmo". Gasto à frente do executado não prova prejuízo: pode ser material comprado antes.
+- Disciplina sem dias no cronograma e compra sem data **não são inventadas**: aparecem em aviso, com o peso ou o valor. A comparação de prazo usa só as disciplinas com dias.
+
+## Notas fiscais (v0.8)
+
+- A nota chega pelo CNPJ da empresa; a ligação com a obra é feita pela compra. A compra guarda o vínculo (`lancamento.nota`); a caixa de notas não duplica essa informação.
+- **Nota nunca cria gasto em dobro.** Ligar não muda o realizado. Só vira compra nova quando a pessoa escolhe "Lançar como compra nova".
+- Sugestão por número da nota, CNPJ, nome e valor. Linhas com o mesmo número e fornecedor são somadas (uma NF em três parcelas). "Par encontrado" exige valor igual, número ou CNPJ, e nenhum concorrente próximo. **Mesmo assim uma pessoa aprova.**
+- CNPJ diferente do usado para conferir o boleto: a ligação é recusada até alguém conferir.
+- Nota cancelada não pode ser ligada; se já estava, aparece alerta.
+- Vencimentos da nota: preenchem o vencimento quando está vazio e aparecem em Contas a pagar.
+- Só o resumo fica no navegador. Os XMLs originais ficam na pasta da empresa.
+
+## Captador da SEFAZ (v0.8, em teste)
+
+- NF-e: `NFeDistribuicaoDFe` (NT 2014.002), por NSU, com 1 hora de espera quando não há nota nova. NFS-e: Ambiente de Dados Nacional.
+- Usa o certificado do repositório do Windows. Não pede, não lê e não guarda senha.
+- Ciência da Operação desligada por padrão (`-DarCiencia`): é registro fiscal e depende do OK do financeiro e do contador.
+- Testado com simulador (`tests/apoio/simulador-sefaz.mjs`): certificado de cliente, lotes, 137/138/656, ciência com assinatura conferida por outra ferramenta. **Não testado na SEFAZ real.** O formato da NFS-e vem de documentação pública e precisa ser confirmado no primeiro uso.
+
+## Cópia, treino e recado (v0.8)
+
+- Cópia é um arquivo com os valores da empresa: não vai para o repositório nem para grupo. Ao trazer, tudo é validado e o sistema diz se é mais nova ou mais antiga que a obra dali.
+- Enquanto não há servidor, **só um computador lança por vez**.
+- Obra de treino é uma cópia separada. As notas têm um "modo treino" que não toca nas obras de verdade.
+- O recado para a obra mostra gasto e saldo, nunca custo cheio, venda ou BDI.

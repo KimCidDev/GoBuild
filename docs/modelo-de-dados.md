@@ -44,6 +44,11 @@ ItemOrcamento   codigo (único na obra), descricao, nivel, folha, disciplina, na
 Lancamento      id, tipo (comprometido | realizado), origem (planilha | app), fornecedor, documento, statusDocumento,
                 valor, data, formaPagamento, aplicacoes[], apropriadoPor, apropriadoEm, registradoPor, linhaPlanilha,
                 cnpjEmitente, vencimento, cobranca{solicitadoEm, solicitadoPor, para}, boletos[], pagamento{estado, okPor, dataPagamento, baixaPor}
+                nota{chave, numero, emissao, emitente, valor, parcelas[], conciliadaPor, conciliadaEm}
+Nota            chave, modelo (nfe | nfce | nfse), numero, emissao, emitente, destinatario, valor, valorLiquido, itens[], parcelas[],
+                completa, cancelada, devolucao, ignorada{motivo, por}   // caixa da empresa, só o resumo do XML
+LinhaBase       prazo, linhas[{codigo, peso, dias[]}], fixadaPor, fixadaEm, versao   // obra.linhaBase
+Avanco          disciplina, pct (0–100), data, por, em   // obra.avancos[]
 Boleto          id, parcela, valor, vencimento, linhaDigitavel, cnpjBeneficiario, cnpjPagador, conferencia{resultado, itens[], confirmadoManual}
 Aplicacao       codigo (item folha), valor        // rateio: várias por lançamento, soma = valor
 ClassePadrao    id, disciplina, natureza, nome    // estável entre obras

@@ -8,6 +8,7 @@ const CHAVE_USUARIO = 'gobuild:usuario';
 const CHAVE_EQUIPE = 'gobuild:equipe';
 const CHAVE_CLIENTES = 'gobuild:clientes:v1';
 const CHAVE_FORNECEDORES = 'gobuild:fornecedores:v1';
+const CHAVE_NOTAS = 'gobuild:notas:v1'; // resumo das notas lidas dos XMLs; os XMLs ficam na pasta da empresa
 const CHAVE_EMPRESA = 'gobuild:empresa:v1'; // CNPJ da Go! (pagador dos boletos); fica só no navegador
 let memoria = null; // reserva se o navegador bloquear o armazenamento
 
@@ -59,8 +60,13 @@ export const store = {
   listar: () => ler().map(normalizarObra),
   obter: (id) => { const o = ler().find((x) => x.id === id); return o ? normalizarObra(o) : null; },
   // salvar e excluir lançam erro se não conseguirem gravar: a tela avisa em vez de fingir que gravou.
+  // alteradaEm permite saber qual cópia é a mais nova ao passar a obra para outro computador.
   salvar(obra) {
-    gravar([...ler().filter((o) => o.id !== obra.id), obra]);
+    gravar([...ler().filter((o) => o.id !== obra.id), { ...obra, alteradaEm: new Date().toISOString(), alteradaPor: lerSimples(CHAVE_USUARIO, '') }]);
+  },
+  // Traz de uma cópia: mantém a data de alteração original.
+  restaurar(obras) {
+    gravar([...ler().filter((o) => !obras.some((x) => x.id === o.id)), ...obras]);
   },
   excluir(id) {
     gravar(ler().filter((o) => o.id !== id));
@@ -71,6 +77,8 @@ export const store = {
   gravarClientes: (v) => gravarLista(CHAVE_CLIENTES, v),
   fornecedores: () => lerLista(CHAVE_FORNECEDORES),
   gravarFornecedores: (v) => gravarLista(CHAVE_FORNECEDORES, v),
+  notas: () => lerLista(CHAVE_NOTAS),
+  gravarNotas: (v) => gravarLista(CHAVE_NOTAS, v),
   empresa: () => { try { return JSON.parse(localStorage.getItem(CHAVE_EMPRESA) || '{}') || {}; } catch { return {}; } },
   definirEmpresa: (e) => gravarLista(CHAVE_EMPRESA, e),
   usuario: () => lerSimples(CHAVE_USUARIO, ''),

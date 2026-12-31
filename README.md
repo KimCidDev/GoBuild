@@ -4,17 +4,17 @@ Sistema interno da Go! Build Engenharia: o orçamento aprovado em Excel vira, nu
 
 O Excel continua sendo a ferramenta de orçamento. O sistema só **importa** a planilha e nunca a substitui.
 
-## Estrutura do app (v0.5, ata de 14/12)
+## Estrutura do app (v0.8)
 
-**Capa geral:** Obras (painel geral: meta, realizado, comprometido, disponível e desvios por obra), Orçamentos (importar a planilha aprovada), Clientes e Fornecedores (cadastros gerais, sem duplicar por obra).
+**Capa geral:** Obras (painel geral: meta, realizado, comprometido, disponível e desvios por obra), Orçamentos (importar a planilha aprovada), Notas fiscais (XMLs da empresa toda, ligados às compras), Clientes e Fornecedores (cadastros gerais, sem duplicar por obra), Cópia e treino.
 
 **Dentro da obra**, menu lateral com visão por equipe ("Ver como"):
 
 - **Obra:** painel e orçamento (visão interna, com valores).
 - **Engenharia:** escopo de obra (sem valores, para cotação; mudança em lote e fornecedor contratado) e cronograma "batalha naval" feito no sistema.
 - **Suprimentos:** meta, curva ABC, medições (fase 3), apropriações (todas as compras + fila "para apropriar" + nova compra).
-- **Financeiro:** documentos das notas, contas a pagar (v0.6–v0.7), conciliação NF × pedido, banco e cartão (fase 2).
-- **Relatórios:** previsto × realizado por disciplina.
+- **Financeiro:** documentos das notas, notas fiscais (XML), contas a pagar, banco e cartão (fase 2).
+- **Relatórios:** curva S e previsto × realizado por disciplina.
 - **Configurações:** cadastro da obra (tipo, local, cidade/UF, pavimentos, início, cliente), avisos, regras, verbas internas.
 
 Telas internas mostram o cabeçalho com nº de itens, BDI de M.O., BDI de material e redução. Módulos de fases futuras abrem uma página com o que vai ter e do que dependem; nenhum dado é inventado.
@@ -33,7 +33,14 @@ Telas internas mostram o cabeçalho com nº de itens, BDI de M.O., BDI de materi
 - **Boletos e pagamentos (v0.6).** Da NF recebida até a baixa, com Financeiro OK separado de pago e de apropriado, fila de boletos e conferência antifraude feita no navegador (linha digitável, valor, vencimento, duplicidade, CNPJ do beneficiário × emitente da NF).
 - **Verbas internas (v0.2).** Um item como o 1.1.6 Comercial pode sair da meta de compras e aparecer à parte, sem mexer no orçamento. Itens vendidos sem BDI aparecem como sugestão; quem decide é o Pietro.
 
-Fora desta fase: WhatsApp (fase 2), financeiro, contas a pagar e caixa.
+- **Ordenar por qualquer coluna (v0.8).** Em todas as tabelas: clique ordena, segundo clique inverte, terceiro volta. Disciplinas e itens não se misturam.
+- **Notas fiscais por XML (v0.8).** Lê NF-e, resumo da SEFAZ, NFS-e nacional e NFS-e antiga; sugere a compra (número, CNPJ, nome, valor) e uma pessoa aprova. Uma nota lançada em várias linhas é somada. Cancelamento posterior vira alerta.
+- **Captador da SEFAZ (v0.8, em teste).** Script para Windows que busca as notas com o certificado instalado no computador. Ver [captador/LEIA-ME.txt](captador/LEIA-ME.txt).
+- **Curva S (v0.8).** Previsto (linha de base congelada) × executado (informado por disciplina) × gasto, em % da meta.
+- **Saldo para a obra (v0.8).** Mensagem pronta para o WhatsApp com o que passou, o que está acabando e o que ainda pode comprar. Sem custo, venda ou BDI.
+- **Cópia de segurança e obra de treino (v0.8).**
+
+Fora desta fase: dados compartilhados entre computadores (servidor), WhatsApp automático, medições, contas a receber e caixa.
 
 ## Privacidade
 
@@ -48,10 +55,12 @@ Nesta fase **não há servidor**. O `.xlsx` é lido no próprio navegador (Sheet
 ## Estrutura
 
 ```
-js/domain/     regras de negócio (sem interface): obra, saldo, rateio, sugestões, texto, regras provisórias
+js/domain/     regras de negócio (sem interface): obra, saldo, rateio, sugestões, notas (XML), curva S, recado, cópia, regras provisórias
 js/import/     leitura do Excel e importador da planilha padrão
 js/ui/html.js  peças de HTML com escape (toda saída de texto passa por esc)
-js/telas/      capa geral, obras, orçamentos, clientes e fornecedores; boletos e pagamentos
+js/ui/ordenar.js  ordenação de todas as tabelas · js/ui/curva.js  desenho da curva S
+js/telas/      capa geral, cadastros, notas, contas a pagar, cronograma, relatório, cópia e treino
+captador/      programa para Windows que busca as notas na SEFAZ (e o ZIP para baixar)
 js/store.js    gravação no navegador (avisa se não conseguir gravar; guarda cópia se os dados corromperem)
 js/app.js      telas
 tests/         testes com os exemplos do Pietro e uma planilha sintética no mesmo layout

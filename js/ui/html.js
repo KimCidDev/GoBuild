@@ -9,6 +9,14 @@ export const lista = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).
 export const pct = (x) => `${(x * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 export const dataBR = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
 
+export const dataCurta = (iso) => (iso ? `${esc(iso.slice(8, 10))}/${esc(iso.slice(5, 7))}/${esc(iso.slice(0, 4))}` : '');
+export const fmtDoc = (d) => {
+  const c = String(d ?? '');
+  if (c.length === 14) return `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}`;
+  if (c.length === 11) return `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}`;
+  return c;
+};
+
 export const ROTULO_STATUS = { ok: 'Dentro da meta', perto: 'Perto da meta', bateu: 'Bateu meta', 'acima-meta': 'Meta estourada', estouro: 'Prejuízo' };
 export const pill = (status, texto) => `<span class="pill s-${cls(status)}">${esc(texto ?? ROTULO_STATUS[status] ?? status)}</span>`;
 export const natPill = (natureza) => (natureza ? `<span class="nat nat-${cls(natureza)}">${esc(ROTULO_NATUREZA[natureza] ?? natureza)}</span>` : '');
@@ -43,10 +51,13 @@ export const LEGENDA_FAIXAS = (perto, tol) => `<div class="legenda-faixas peq"><
 // para o Excel não executar como fórmula (injeção de fórmula em CSV).
 export function baixarCSV(nomeArquivo, linhas) {
   const celula = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
-  const csv = '﻿' + linhas.map((l) => l.map(celula).join(';')).join('\r\n');
+  baixarArquivo(nomeArquivo, '\ufeff' + linhas.map((l) => l.map(celula).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+}
+
+export function baixarArquivo(nome, conteudo, tipo) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = nomeArquivo;
+  a.href = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+  a.download = nome;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
