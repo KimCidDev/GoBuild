@@ -412,6 +412,19 @@ export function pendentes(obra) {
 }
 
 // Apropria (ou reapropria) um lançamento. Devolve uma obra nova; não altera a original.
+// Desfaz uma compra lançada errada ou repetida. Só as lançadas aqui: as da planilha são corrigidas na planilha.
+// Nada some em silêncio: a compra vai para "excluidas", com motivo, nome e hora.
+export function excluirCompra(obra, lancamentoId, motivo, quem) {
+  const l = obra.lancamentos.find((x) => x.id === lancamentoId), q = String(quem || '').trim(), m = String(motivo || '').trim();
+  if (!l) throw new Error('Compra não encontrada.');
+  if (l.origem !== 'app') throw new Error('Esta compra veio da planilha: corrija na planilha e traga a versão atualizada.');
+  if (['financeiro-ok', 'pago'].includes(l.pagamento?.estado)) throw new Error('Esta compra já está liberada ou paga. Desfaça em Contas a pagar antes de excluir.');
+  if (!m) throw new Error('Escreva o motivo da exclusão.');
+  if (!q) throw new Error('Informe quem está excluindo.');
+  return { ...obra, lancamentos: obra.lancamentos.filter((x) => x.id !== lancamentoId),
+    excluidas: [...(obra.excluidas || []), { id: l.id, compra: l, motivo: m, por: q, em: new Date().toISOString() }] };
+}
+
 export function apropriar(obra, lancamentoId, aplicacoes, quem) {
   if (!quem || !String(quem).trim()) throw new Error('Informe quem está apropriando.');
   const l = obra.lancamentos.find((x) => x.id === lancamentoId);

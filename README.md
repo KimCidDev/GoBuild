@@ -4,7 +4,7 @@ Sistema interno da Go! Build Engenharia: o orçamento aprovado em Excel vira, nu
 
 O Excel continua sendo a ferramenta de orçamento. O sistema só **importa** a planilha e nunca a substitui.
 
-## Estrutura do app (v0.8.3)
+## Estrutura do app (v0.8.4)
 
 **Capa geral:** Obras (painel geral: meta, realizado, comprometido, disponível e desvios por obra), Orçamentos (importar a planilha aprovada), Notas fiscais (XMLs da empresa toda, ligados às compras), Clientes e Fornecedores (cadastros gerais, sem duplicar por obra), Cópia e treino.
 
