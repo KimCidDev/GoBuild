@@ -342,6 +342,7 @@ export const MOTIVOS = {
   'codigo-de-grupo': 'Código de grupo (precisa do item)',
   'codigo-inexistente': 'Código que não existe nesta obra',
   'valor-aplicado-diferente': 'Valor aplicado diferente do valor da nota',
+  'orcamento-mudou': 'O item saiu do orçamento: escolha o novo item',
 };
 
 // ---------- STATUS CONTRATAÇÃO: escopo de obra ----------

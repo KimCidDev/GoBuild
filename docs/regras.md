@@ -130,3 +130,14 @@ Pesquisa feita antes de implementar (blogs do Sienge e do Obra Prima, ajuda do V
 - Enquanto não há servidor, **só um computador lança por vez**.
 - Obra de treino é uma cópia separada. As notas têm um "modo treino" que não toca nas obras de verdade.
 - O recado para a obra mostra gasto e saldo, nunca custo cheio, venda ou BDI.
+
+## Planilha atualizada (v0.8.1)
+
+A planilha de orçamento é a base. O sistema lê e **nunca escreve nela**.
+
+- Trazer a planilha de novo **atualiza a mesma obra** em vez de criar outra. O sistema reconhece a obra pelo nome que está na planilha; dá para trocar na conferência.
+- Os itens são ligados pela descrição dentro da disciplina, porque os códigos andam quando se insere uma linha. Mesmo código com nome parecido é tratado como nome corrigido; com nome diferente, é outro item.
+- **Nenhuma compra é apagada nem muda de valor.** Se o item dela saiu do orçamento, a pessoa escolhe o item novo ou a compra volta para "Para apropriar". A troca só grava se a soma das compras fechar.
+- Continuam: escopo, cronograma, avanço, previsto fixado, pagamentos, verbas internas e a % da meta da obra (a da planilha aparece ao lado).
+- Aba NOTAS: só entram as notas que ainda não estão na obra. As que parecem já lançadas no sistema vêm desmarcadas. Nota que sumiu da planilha continua na obra, com aviso.
+- Antes de trocar, o sistema baixa uma cópia da obra. A lista de versões fica em Avisos e regras.

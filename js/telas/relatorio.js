@@ -20,6 +20,7 @@ export function modRelatorio(alvo, obra, ps, t, base, ctx) {
     !c.inicio ? `A obra não tem <strong>data de início</strong>. Sem ela, as compras não entram na curva. <a href="${base}/cadastro">Informar →</a>` : '',
     c.semDias.length && temPlano ? `${c.semDias.length} disciplina(s) sem dias no cronograma, que valem ${p1(c.pesoSemDias)} da meta: ${c.semDias.slice(0, 4).map((d) => esc(d.descricao)).join(', ')}${c.semDias.length > 4 ? '…' : ''}. O previsto não chega a 100%. <a href="${base}/cronograma">Marcar no cronograma →</a>` : '',
     c.inicio && c.semData.n ? `${c.semData.n} compra(s) sem data (${brl(c.semData.valor)}) não entram na curva do gasto. As notas que vieram da planilha não têm data; as lançadas no sistema têm.` : '',
+    obra.linhaBase?.orcamentoMudou ? 'O orçamento mudou depois de fixar o previsto, então o peso de cada disciplina no previsto é o antigo. Se a mudança foi grande, fixe de novo.' : '',
     c.mudouDepois ? `O cronograma mudou depois de fixado: o fim passou do dia ${c.fimPrevisto} para o dia ${c.mudouDepois}. A curva continua comparando com o combinado no início.` : '',
   ].filter(Boolean);
 

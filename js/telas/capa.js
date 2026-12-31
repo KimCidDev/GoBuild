@@ -79,10 +79,10 @@ export function viewObras({ app, ir }) {
   ligarLinhas(app, ir);
 }
 
-export function viewOrcamentos({ app, ir, importarArquivo }) {
+export function viewOrcamentos({ app, ir, importarArquivo, atualizando, cancelarAtualizar }) {
   const obras = store.listar();
   app.innerHTML = `${migalha('Orçamentos')}<h1>Orçamentos</h1>
-    <p class="mudo">O orçamento continua sendo feito no Excel. Aqui entra a planilha aprovada: o sistema confere quantidades e totais e só então cria a obra com etapas, itens, códigos, custos de material e mão de obra, metas e o cronograma.</p>
+    <p class="mudo">O orçamento continua sendo feito no Excel. A planilha é a base: o sistema confere os totais e cria a obra a partir dela, e nunca escreve no arquivo. Mudou o orçamento? Traga a planilha de novo e a mesma obra é atualizada.</p>
     ${obras.length ? `<div class="card"><div class="tabela-wrap"><table data-tabela="orcamentos">
       <thead><tr><th>Obra</th><th>Planilha</th><th class="num">Itens</th><th class="num">Custo (R$)</th><th class="num">Venda (R$)</th><th class="num">Meta</th><th>Importada</th></tr></thead>
       <tbody>${obras.map((o) => {
@@ -91,14 +91,16 @@ export function viewOrcamentos({ app, ir, importarArquivo }) {
           <td class="num">${fs.length}</td><td class="num">${numero(fs.reduce((a, f) => a + f.custo, 0))}</td><td class="num">${numero(fs.reduce((a, f) => a + f.venda, 0))}</td>
           <td class="num">custo −${pct(o.metaPct)}</td><td class="mudo">${dataBR(o.criadaEm)}</td></tr>`;
       }).join('')}</tbody></table></div></div>` : ''}
+    ${atualizando ? `<div class="sugere" style="margin-bottom:10px"><span>Escolha a planilha atualizada de <strong>${esc(atualizando)}</strong>. As compras da obra continuam.</span><button class="btn-txt peq" id="cancAt">é outra obra</button></div>` : ''}
     <label class="solta" id="solta">
-      <strong>Importar orçamento aprovado</strong>
+      <strong>${atualizando ? 'Trazer a planilha atualizada' : 'Importar orçamento'}</strong>
       <span class="mudo">Arraste o arquivo .xlsx aqui ou clique para escolher</span>
       <input type="file" id="arquivo" accept=".xlsx,.xlsm,.xls" hidden>
     </label>
     <div class="privado">🔒 <span>${store.identidade() ? 'O arquivo Excel é lido aqui e não sai deste computador. O orçamento importado vai para o banco da Go!, só para a equipe.' : 'O arquivo é lido aqui mesmo, neste navegador. Nada é enviado para servidor nenhum nesta fase.'}</span></div>
     <div id="msg"></div>`;
   ligarLinhas(app, ir);
+  document.getElementById('cancAt')?.addEventListener('click', cancelarAtualizar);
   const solta = document.getElementById('solta');
   const input = document.getElementById('arquivo');
   input.addEventListener('change', () => input.files[0] && importarArquivo(input.files[0]));

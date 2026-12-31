@@ -24,7 +24,7 @@ export function prepararNuvem(op) {
   // Com login, "quem está fazendo" é a pessoa que entrou.
   new MutationObserver(() => {
     const p = store.identidade();
-    if (p) document.querySelectorAll('#quem, #quemFin, #quemEscopo, #quemNota, #nQuem, #avQuem, #bnQuem').forEach((i) => { if (!i.readOnly) { i.value = p.nome; i.readOnly = true; i.title = 'É a pessoa que entrou no sistema'; } });
+    if (p) document.querySelectorAll('#quem, #quemFin, #quemEscopo, #quemNota, #nQuem, #avQuem, #bnQuem, #atQuem').forEach((i) => { if (!i.readOnly) { i.value = p.nome; i.readOnly = true; i.title = 'É a pessoa que entrou no sistema'; } });
   }).observe(document.body, { childList: true, subtree: true });
 
   const membro = lerJ(K_MEMBRO);

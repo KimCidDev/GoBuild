@@ -362,3 +362,8 @@ input[readonly] { background: var(--linha-2); color: var(--mudo); }
 @media (max-width: 700px) { #avisosNuvem { bottom: auto; top: 64px; } }
 body.fora .rodape { display: none; }
 @media (max-width: 700px) { .topo nav:has(.conta) a[href="#/fornecedores"] { display: none; } .topo nav { gap: 2px; } }
+/* v0.8.1 — planilha atualizada */
+.alerta-card { border-color: #f1b9a6; background: #fff8f5; } .alerta-card select { max-width: 340px; }
+.lista-itens { margin: 4px 0 14px; padding-left: 18px; max-height: 240px; overflow: auto; }
+@media (max-width: 700px) { .card.cand { flex-wrap: wrap; } .alerta-card select, #modoImp { max-width: 100%; width: 100%; } }
+@media (max-width: 700px) { .kpis.abc { grid-template-columns: 1fr; } }

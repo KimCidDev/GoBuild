@@ -154,7 +154,7 @@ export function definirEscopoEmLote(obra, codigos, campos, quem) {
 function codigosApropriados(lancamentos) {
   return [...new Set(lancamentos.filter((l) => l.tipo === TIPO.REALIZADO).flatMap((l) => l.aplicacoes.map((a) => a.codigo)))];
 }
-function marcarEmAndamento(escopo, codigos, quem) {
+export function marcarEmAndamento(escopo, codigos, quem) {
   const e = { ...(escopo || {}) };
   for (const c of codigos) {
     const r = e[c];
