@@ -9,6 +9,7 @@ const carimbo = () => { const d = new Date(); return new Date(d.getTime() - d.ge
 export function baixarObra(obra) {
   const cli = store.clientes().filter((c) => c.id === obra.cadastro?.clienteId);
   baixarArquivo(`GoBuild_${nomeArq(obra.nome)}_${carimbo()}.json`, JSON.stringify(montarCopia({ obras: [obra], clientes: cli, fornecedores: store.fornecedores() }, store.usuario())), 'application/json');
+  store.marcarCopia([obra.id]);
 }
 
 const SITUACAO = {
@@ -35,7 +36,7 @@ export function viewCopia({ app, ir }) {
       ${obras.filter((o) => !o.treino).length ? `<div class="linha-doc"><select id="trObra">${obras.filter((o) => !o.treino).map((o) => `<option value="${esc(o.id)}">${esc(o.nome)}</option>`).join('')}</select>
         <button class="btn" id="trCom">Criar com as compras</button><button class="btn" id="trSem">Criar em branco (obra começando)</button><span class="peq" id="trMsg"></span></div>` : '<p class="mudo peq">Importe uma obra primeiro.</p>'}</div>`;
 
-  document.getElementById('baixaTudo').onclick = () => baixarArquivo(`GoBuild_tudo_${carimbo()}.json`, JSON.stringify(montarCopia({ obras: store.listar(), clientes: store.clientes(), fornecedores: store.fornecedores(), notas: store.notas() }, store.usuario())), 'application/json');
+  document.getElementById('baixaTudo').onclick = () => { baixarArquivo(`GoBuild_tudo_${carimbo()}.json`, JSON.stringify(montarCopia({ obras: store.listar(), clientes: store.clientes(), fornecedores: store.fornecedores(), notas: store.notas() }, store.usuario())), 'application/json'); store.marcarCopia(store.listar().map((o) => o.id)); };
   app.querySelectorAll('[data-baixa]').forEach((b) => b.addEventListener('click', () => baixarObra(store.obter(b.dataset.baixa))));
 
   const msg = document.getElementById('msgCopia');
