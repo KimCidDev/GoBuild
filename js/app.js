@@ -13,7 +13,8 @@ import { viewCapa, viewObras, viewOrcamentos, viewClientes, viewFornecedores } f
 import { modBoletos, gavetaFinanceiro, contarFila } from './telas/financeiro.js';
 import { telaComparacao } from './telas/atualizar.js';
 import { aplicarOrcamento } from './domain/versao-orcamento.js';
-import { viewNotas } from './telas/notas.js';
+import { viewNotas, guardarXmls } from './telas/notas.js';
+import { observarPasta } from './ui/pasta-notas.js';
 import { viewCopia, baixarObra } from './telas/copia.js';
 import { viewCaptador } from './telas/captador.js';
 import { gavetaRecado } from './telas/recado.js';
@@ -31,7 +32,7 @@ import { semAcento, norm } from './domain/texto.js';
 import { ligarOrdenacao } from './ui/ordenar.js';
 import { esc, cls, lista, pct, dataBR, dataCurta, ROTULO_STATUS, pill, natPill, seg, ligarSeg, ligarBusca, barra, baixarCSV, LEGENDA_FAIXAS } from './ui/html.js';
 
-const VERSAO = 'v0.8.2 · fase 1';
+const VERSAO = 'v0.8.3 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -74,6 +75,12 @@ function lerQuem(input, ondeAvisar, texto = 'Preencha quem está atualizando.') 
 window.addEventListener('hashchange', render);
 // Primeiro desenho só depois que o módulo inteiro carregou (menus e constantes definidos mais abaixo).
 queueMicrotask(render);
+// Notas que o captador salvou entram sozinhas. Só redesenha onde elas aparecem, e nunca com janela aberta ou
+// alguém digitando.
+queueMicrotask(() => observarPasta(async (arquivos) => (await guardarXmls(arquivos)).resumo.novas, () => {
+  const tela = location.hash.replace(/^#\/?/, '').split('/')[0];
+  if (['', 'notas'].includes(tela) && !document.getElementById('gaveta') && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) render();
+}));
 ligarOrdenacao();
 
 function render() {

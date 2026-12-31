@@ -375,3 +375,5 @@ table[data-tabela^="notas"] td:last-child { min-width: 250px; }
   .menu-lista > summary::-webkit-details-marker { display: none; }
   .conteudo { min-width: 0; }
 }
+
+.pasta-ok { background: var(--ok-bg); color: var(--ok); border-radius: 8px; padding: 8px 12px; }

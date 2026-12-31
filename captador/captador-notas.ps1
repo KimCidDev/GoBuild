@@ -12,6 +12,8 @@
                          (só usar depois do OK da Mariana e do contador)
            -Responder    envia à SEFAZ as respostas finais escolhidas no sistema (arquivo respostas-notas.csv)
                          (só depois do OK do contador; pede confirmação antes de enviar)
+           -Agendar      liga a busca automática: a cada 2 horas, sozinha, neste computador
+           -Desagendar   desliga a busca automática
            -SemServicos  não consulta NFS-e
            -Ambiente Homologacao   ambiente de testes da SEFAZ
 #>
@@ -21,6 +23,9 @@ param(
   [ValidateSet('Producao', 'Homologacao')][string]$Ambiente = 'Producao',
   [switch]$DarCiencia,
   [switch]$Responder,
+  [switch]$Agendar,
+  [switch]$Desagendar,
+  [switch]$Automatico,         # usado pela tarefa agendada: nunca faz pergunta
   [switch]$SemServicos,
   [string]$Simulador,          # só para os testes automatizados
   [int]$MaxLotes = 60
@@ -30,6 +35,7 @@ Add-Type -AssemblyName System.Security -ErrorAction SilentlyContinue
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $UF = '42'                     # Santa Catarina
 $NS = 'http://www.portalfiscal.inf.br/nfe'
+$TAREFA = 'GoBuild - Buscar notas'
 $ESPERA_MIN = 61               # a SEFAZ exige 1 hora entre consultas quando não há nota nova
 
 if (-not $Pasta) { $Pasta = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GoBuild-Notas' }
@@ -45,6 +51,7 @@ $pastaXml = Join-Path $Pasta 'XML'          # dentro dela, uma pasta por mês de
 New-Item -ItemType Directory -Force -Path $pastaXml | Out-Null
 $conta = @{ completas = 0; resumos = 0; eventos = 0; servicos = 0; ciencias = 0; respostas = 0 }
 
+if ((Test-Path $arqLog) -and (Get-Item $arqLog).Length -gt 1MB) { Move-Item -Path $arqLog -Destination "$arqLog.antigo" -Force }
 function Dizer([string]$texto, [string]$cor = 'Gray') {
   Write-Host $texto -ForegroundColor $cor
   Add-Content -Path $arqLog -Encoding UTF8 -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $texto)
@@ -65,8 +72,15 @@ function Ler-Data($v) { if ($v -is [datetime]) { return $v.ToUniversalTime() } i
 function Falta-Minutos($v) { return [math]::Ceiling(((Ler-Data $v) - [datetime]::UtcNow).TotalMinutes) }
 function Proxima { return [datetime]::UtcNow.AddMinutes($ESPERA_MIN).ToString('o') }
 
+if ($Desagendar) {
+  if (Get-ScheduledTask -TaskName $TAREFA -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $TAREFA -Confirm:$false; Dizer 'Busca automática desligada.' 'Green' }
+  else { Dizer 'A busca automática já estava desligada.' 'Yellow' }
+  exit 0
+}
+
 # ---------- CNPJ e certificado ----------
 if (-not $Cnpj) { $Cnpj = $estado.cnpj }
+if (-not $Cnpj -and $Automatico) { Dizer 'Busca automática sem CNPJ: rode uma vez o "Captar notas".' 'Red'; exit 2 }
 if (-not $Cnpj) { $Cnpj = Read-Host 'CNPJ da empresa' }
 $Cnpj = ($Cnpj.ToUpper() -replace '[^0-9A-Z]', '')
 if ($Cnpj -notmatch '^[0-9A-Z]{12}\d{2}$') { Dizer 'CNPJ inválido. Precisa ter 14 caracteres.' 'Red'; exit 2 }
@@ -290,6 +304,23 @@ function Buscar-NFSe {
   }
 }
 
+# ---------- busca automática (Agendador de Tarefas do Windows) ----------
+# Roda com o usuário que está conectado, porque é dele o certificado. Sem senha guardada. Se o computador estava
+# desligado na hora, roda quando voltar. A resposta final das notas nunca é enviada sozinha.
+function Ligar-Agenda {
+  $programa = Join-Path $Pasta 'captador-notas.ps1'
+  if ($PSCommandPath -ne $programa) { Copy-Item -Path $PSCommandPath -Destination $programa -Force; if ($env:OS -eq 'Windows_NT') { Unblock-File -Path $programa } }
+  $op = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$programa`" -Automatico -Cnpj $Cnpj -Pasta `"$Pasta`" -Ambiente $Ambiente"
+  if ($DarCiencia) { $op += ' -DarCiencia' }
+  if ($SemServicos) { $op += ' -SemServicos' }
+  $acao = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $op
+  $quando = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(125) -RepetitionInterval (New-TimeSpan -Hours 2)
+  $ajuste = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
+  [void](Register-ScheduledTask -TaskName $TAREFA -Action $acao -Trigger $quando -Settings $ajuste -Description 'Busca na SEFAZ as notas emitidas contra a empresa e salva os XMLs.' -Force)
+  Dizer 'Busca automática LIGADA: a cada 2 horas, enquanto este computador estiver ligado e com este usuário conectado.' 'Green'
+  Dizer 'Para desligar: dois cliques em "Desligar busca automatica".'
+}
+
 # ---------- execução: um serviço com problema não impede o outro ----------
 $falhas = 0
 if ($Responder) {
@@ -302,5 +333,10 @@ Salvar-Estado
 Dizer ''
 Dizer "Pronto: $($conta.completas) NF-e completa(s), $($conta.resumos) resumo(s), $($conta.servicos) NFS-e, $($conta.eventos) evento(s)$(if ($conta.ciencias) { ", $($conta.ciencias) ciência(s) registrada(s)" })." 'Green'
 Dizer "Pasta: $pastaXml" 'Green'
-Dizer 'No sistema: Notas fiscais > Ler a pasta das notas > escolha a pasta acima.'
+if ($Agendar) {
+  # só liga depois de uma busca sem erro: assim um certificado com problema aparece na hora, e não escondido
+  if ($falhas) { Dizer 'A busca automática NÃO foi ligada, porque a busca de agora teve problema. Resolva e tente de novo.' 'Red'; exit 1 }
+  try { Ligar-Agenda } catch { Dizer "Não consegui ligar a busca automática: $($_.Exception.Message)" 'Red'; exit 1 }
+}
+Dizer 'No sistema: Notas fiscais > Ligar a pasta das notas > escolha a pasta acima.'
 if ($falhas) { exit 1 }

@@ -120,6 +120,8 @@ Pesquisa feita antes de implementar (blogs do Sienge e do Obra Prima, ajuda do V
 ## Captador da SEFAZ (v0.8, em teste)
 
 - NF-e: `NFeDistribuicaoDFe` (NT 2014.002), por NSU, com 1 hora de espera quando não há nota nova. NFS-e: Ambiente de Dados Nacional.
+- **Busca automática (v0.8.3):** `Ligar busca automatica.cmd` cria uma tarefa no Agendador do Windows, a cada 2 horas, com o usuário conectado e sem senha guardada. Só liga depois de uma busca sem erro. A resposta final das notas nunca é enviada sozinha.
+- **Leitura automática da pasta (v0.8.3):** o app guarda a permissão da pasta (File System Access, Chrome e Edge) e lê os XMLs novos ao abrir e a cada 10 minutos. Só leitura. A aprovação de cada nota continua com uma pessoa.
 - Usa o certificado do repositório do Windows. Não pede, não lê e não guarda senha.
 - Ciência da Operação desligada por padrão (`-DarCiencia`): é registro fiscal e depende do OK do financeiro e do contador.
 - **Prazos** (Ajuste SINIEF 07/2005, cláusula 15ª-C, com a redação do Ajuste 14/2026, desde 1/6/2026): ciência em até 10 dias; resposta final em até 90 dias da autorização (eram 180). Quem registra a ciência fica obrigado à resposta final; sem resposta, a operação vale como confirmada. A resposta final (210200, 210220, 210240) é decidida nas Notas fiscais e vai num arquivo para o captador (`Enviar respostas.cmd`), que só envia com confirmação digitada. O comprovante volta na pasta e o sistema marca a nota como registrada.
