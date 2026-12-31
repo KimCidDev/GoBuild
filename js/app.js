@@ -11,6 +11,8 @@ import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
 import { fornecedoresGerais } from './domain/cadastros.js';
 import { viewCapa, viewObras, viewOrcamentos, viewClientes, viewFornecedores } from './telas/capa.js';
 import { modBoletos, gavetaFinanceiro, contarFila } from './telas/financeiro.js';
+import { telaComparacao } from './telas/atualizar.js';
+import { aplicarOrcamento } from './domain/versao-orcamento.js';
 import { viewNotas } from './telas/notas.js';
 import { viewCopia, baixarObra } from './telas/copia.js';
 import { viewCaptador } from './telas/captador.js';
@@ -23,17 +25,18 @@ import { cnpjValido, normalizarDocumento } from './domain/financeiro.js';
 import { brl, numero, lerValorDigitado } from './domain/dinheiro.js';
 import { store } from './store.js';
 import { REGRAS } from './domain/regras.js';
-import { semAcento } from './domain/texto.js';
+import { semAcento, norm } from './domain/texto.js';
 import { ligarOrdenacao } from './ui/ordenar.js';
 import { esc, cls, lista, pct, dataBR, dataCurta, ROTULO_STATUS, pill, natPill, seg, ligarSeg, ligarBusca, barra, baixarCSV, LEGENDA_FAIXAS } from './ui/html.js';
 
-const VERSAO = 'v0.8 · fase 1';
+const VERSAO = 'v0.8.1 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
 let rotaAnterior = '';
 const estado = {
   importacao: null,          // resultado do importador aguardando conferência
+  atualizar: null,           // obra que vai receber a planilha nova (null = criar obra)
   abertas: new Set(),        // disciplinas abertas na tabela
   filtro: 'todos',
   busca: '',
@@ -86,7 +89,7 @@ function desenhar() {
   const partes = location.hash.replace(/^#\/?/, '').split('/');
   if (partes[0] === 'conferencia') return estado.importacao ? viewConferencia() : ir('#/');
   if (partes[0] === 'obra' && partes[1]) return viewObra(decodeURIComponent(partes[1]), partes[2] || 'visao');
-  const ctx = { app, ir, importarArquivo, gaveta: ctxGaveta };
+  const ctx = { app, ir, importarArquivo, gaveta: ctxGaveta, atualizando: store.obter(estado.atualizar)?.nome, cancelarAtualizar: () => { estado.atualizar = null; render(); } };
   const telas = { obras: viewObras, orcamentos: viewOrcamentos, clientes: viewClientes, fornecedores: viewFornecedores, notas: viewNotas, copia: viewCopia, captador: viewCaptador };
   return (telas[partes[0]] || viewCapa)(ctx);
 }
@@ -106,6 +109,9 @@ async function importarArquivo(file) {
 
 function receberPasta(pasta) {
   estado.importacao = importarPlanilhaPadrao(pasta);
+  // Mesmo nome de uma obra que já existe: o mais provável é ser a planilha atualizada dela.
+  const nome = norm(estado.importacao.proposta?.nome);
+  if (!estado.atualizar) estado.atualizar = store.listar().find((o) => !o.treino && nome && norm(o.origem?.nomeNaPlanilha || o.nome) === nome)?.id || null;
   ir('#/conferencia');
 }
 
@@ -126,7 +132,7 @@ function viewConferencia() {
   if (!r.proposta) {
     app.innerHTML = `<h1>Não deu para importar</h1><div class="erros">${r.erros.map(esc).join('<br>')}</div>
       <button class="btn" id="voltar">Voltar</button>`;
-    document.getElementById('voltar').onclick = () => { estado.importacao = null; ir('#/orcamentos'); };
+    document.getElementById('voltar').onclick = () => { estado.importacao = null; estado.atualizar = null; ir('#/orcamentos'); };
     return;
   }
   const { proposta: p, conferencia: c, notas: n } = r;
@@ -136,16 +142,22 @@ function viewConferencia() {
   const avisosAgrupados = {};
   for (const a of r.avisos) (avisosAgrupados[a.tipo] ??= []).push(a);
 
+  const obras = store.listar();
+  const alvoAt = obras.find((o) => o.id === estado.atualizar) || null;
   app.innerHTML = `
     <h1>Conferir importação</h1>
-    <p class="mudo">${esc(p.origem.arquivo)} · confira os totais contra o Excel antes de criar a obra.</p>
+    <p class="mudo">${esc(p.origem.arquivo)} · confira os totais contra o Excel antes de ${alvoAt ? 'atualizar a obra' : 'criar a obra'}.</p>
+    ${obras.length ? `<div class="card"><h2>O que é esta planilha?</h2><div class="linha-doc" style="margin:0">
+      <select id="modoImp" aria-label="O que é esta planilha"><option value="">Uma obra nova</option>${obras.map((o) => `<option value="${esc(o.id)}" ${o.id === alvoAt?.id ? 'selected' : ''}>Planilha atualizada de: ${esc(o.nome)}</option>`).join('')}</select>
+      <span class="peq mudo">${alvoAt ? 'A obra continua a mesma, com as compras. Só o orçamento é trocado.' : 'Se é uma obra que já está no sistema, escolha ela aqui.'}</span></div></div>` : ''}
     <div class="resumo-conf ${c.ok ? 'ok' : 'nok'}">${c.ok
       ? `✓ Os totais batem com o Excel: ${folhas({ itens: p.itens }).length} itens em ${c.disciplinas.length} disciplinas.`
       : '✗ Algum total não bate com o Excel. Veja abaixo antes de confirmar.'}</div>
     ${bloqueado ? `<div class="erros"><strong>Precisa corrigir no Excel antes:</strong><br>${r.erros.map(esc).join('<br>')}</div>` : ''}
 
+    ${alvoAt && !bloqueado ? '<div id="comparacao"></div>' : ''}
     <div class="grade-2">
-      <div class="card">
+      <div class="card" ${alvoAt ? 'style="display:none"' : ''}>
         <h2>Obra</h2>
         <div class="campo"><label for="nome">Nome da obra</label><input type="text" id="nome" value="${esc(p.nome)}"></div>
         <div class="campo"><label>Endereço (da planilha)</label><div>${esc(p.endereco || '—')}</div></div>
@@ -162,8 +174,8 @@ function viewConferencia() {
             ${linhaTotal('Custo (sem BDI)', c.rodape?.custo ?? null, c.soma.custo)}
             ${linhaTotal('Venda (com BDI)', c.rodape?.venda ?? null, c.soma.venda)}
           </tbody></table></div>
-        <h3 style="margin-top:16px">Notas já lançadas (aba NOTAS)</h3>
-        <dl class="dl">
+        <h3 style="margin-top:16px${alvoAt ? ';display:none' : ''}">Notas já lançadas (aba NOTAS)</h3>
+        <dl class="dl" ${alvoAt ? 'style="display:none"' : ''}>
           <dt>Lançamentos</dt><dd>${n.n} · ${brl(n.total)}</dd>
           <dt>Com item do orçamento</dt><dd>${n.apropriados.n} · ${brl(n.apropriados.valor)} → entram como realizado</dd>
           <dt>Para apropriar</dt><dd><strong>${n.pendentes.n} · ${brl(n.pendentes.valor)}</strong> → não chegam a item nenhum hoje</dd>
@@ -197,7 +209,7 @@ function viewConferencia() {
         <button class="btn" id="baixaRenum">Baixar lista de → para (CSV, abre no Excel)</button>
         <label><input type="checkbox" id="aceitaRenum"> Usar a numeração sugerida</label>
       </div></div>` : ''}
-    ${sugerirVerbasInternas(p.itens).length ? `<div class="card"><h2>Verbas internas</h2>
+    ${!alvoAt && sugerirVerbasInternas(p.itens).length ? `<div class="card"><h2>Verbas internas</h2>
       <p>Vão aparecer <strong>fora da meta de compras</strong>, à parte, por serem vendidas sem BDI: ${sugerirVerbasInternas(p.itens).map((c) => { const i = p.itens.find((x) => x.codigo === c); return `<strong>${esc(c)} ${esc(i.descricao)}</strong> (${brl(i.custo)})`; }).join(', ')}. Dá para trazer de volta para a meta de compras depois, com um clique.</p></div>` : ''}
     ${r.avisos.length ? `<div class="card"><h2>Pontos para olhar na planilha (${r.avisos.length})</h2>
       <p class="mudo peq">Não impedem a importação. Estão aqui porque mudam meta, saldo ou BDI e merecem uma olhada do Pietro.</p>
@@ -205,11 +217,14 @@ function viewConferencia() {
         `<li><span class="tag">${esc(TITULO_AVISO[t] || t)}</span>${esc(a.texto)}</li>`).join('')).join('')}</ul></div>` : ''}
 
     <div class="card linha-acoes">
-      ${!c.ok && !bloqueado ? '<label class="peq"><input type="checkbox" id="assumo"> Entendi a diferença e quero criar a obra mesmo assim</label>' : ''}
+      ${!c.ok && !bloqueado ? '<label class="peq"><input type="checkbox" id="assumo"> Entendi a diferença e quero continuar mesmo assim</label>' : ''}
+      <span class="peq neg" id="msgConf"></span>
       <button class="btn" id="cancelar">Cancelar</button>
-      <button class="btn btn-pri" id="confirmar" ${bloqueado || !c.ok ? 'disabled' : ''}>Confirmar e criar a obra</button>
+      <button class="btn btn-pri" id="confirmar" ${bloqueado || !c.ok ? 'disabled' : ''}>${alvoAt ? 'Atualizar a obra' : 'Confirmar e criar a obra'}</button>
     </div>`;
 
+  document.getElementById('modoImp')?.addEventListener('change', (e) => { estado.atualizar = e.target.value || null; viewConferencia(); });
+  let at = null;
   const inputPct = document.getElementById('metaPct');
   const atualizaMeta = () => {
     const v = Number(inputPct.value) / 100;
@@ -221,8 +236,11 @@ function viewConferencia() {
   const assumo = document.getElementById('assumo');
   const aceitaRenum = document.getElementById('aceitaRenum');
   const atualizaBotao = () => {
-    document.getElementById('confirmar').disabled = bloqueado || (!c.ok && !assumo?.checked) || (!!r.renumeracao && !aceitaRenum?.checked);
+    const falta = at?.falta() || '';
+    document.getElementById('msgConf').textContent = falta;
+    document.getElementById('confirmar').disabled = bloqueado || !!falta || (!c.ok && !assumo?.checked) || (!!r.renumeracao && !aceitaRenum?.checked);
   };
+  if (document.getElementById('comparacao')) at = telaComparacao(document.getElementById('comparacao'), alvoAt, p, () => atualizaBotao());
   assumo?.addEventListener('change', atualizaBotao);
   aceitaRenum?.addEventListener('change', atualizaBotao);
   atualizaBotao();
@@ -230,14 +248,28 @@ function viewConferencia() {
     `numeracao-sugerida-${(p.nome || 'obra').replace(/[^\w-]+/g, '-')}.csv`,
     [['linha', 'codigo_antigo', 'codigo_novo', 'descricao'], ...r.renumeracao.mapa.map((m) => [m.linha, m.de, m.para, m.descricao])],
   ));
-  document.getElementById('cancelar').onclick = () => { estado.importacao = null; ir('#/orcamentos'); };
+  document.getElementById('cancelar').onclick = () => { estado.importacao = null; estado.atualizar = null; ir('#/orcamentos'); };
   document.getElementById('confirmar').onclick = () => {
+    if (at) {
+      const { quem, opcoes } = at.ler();
+      try {
+        const proposta = { ...p, origem: { ...p.origem, nomeNaPlanilha: p.nome, conferenciaOk: c.ok, numeracaoSugerida: !!r.renumeracao } };
+        const nova = aplicarOrcamento(alvoAt, proposta, opcoes, quem);
+        baixarObra(alvoAt); // como a obra estava, para poder voltar atrás
+        store.definirUsuario(quem);
+        if (!gravar(nova)) return;
+      } catch (e) { document.getElementById('msgConf').textContent = e.message; return; }
+      const id = alvoAt.id;
+      estado.importacao = null; estado.atualizar = null; estado.abertas = new Set();
+      ir(`#/obra/${encodeURIComponent(id)}/metas`);
+      return;
+    }
     const nome = document.getElementById('nome').value.trim() || p.nome;
     const metaPct = Math.min(0.9, Math.max(0, Number(inputPct.value) / 100));
     const slug = semAcento(nome).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'obra';
-    const obra = criarObra({ ...p, id: `${slug}-${Date.now().toString(36)}`, nome, metaPct, origem: { ...p.origem, conferenciaOk: c.ok, numeracaoSugerida: !!r.renumeracao } });
+    const obra = criarObra({ ...p, id: `${slug}-${Date.now().toString(36)}`, nome, metaPct, origem: { ...p.origem, nomeNaPlanilha: p.nome, conferenciaOk: c.ok, numeracaoSugerida: !!r.renumeracao } });
     if (!gravar(obra)) return;
-    estado.importacao = null;
+    estado.importacao = null; estado.atualizar = null;
     estado.abertas = new Set();
     ir(`#/obra/${encodeURIComponent(obra.id)}/cadastro`); // próximo passo: tipo, local, pavimentos e início
   };
@@ -422,7 +454,8 @@ function modOrcamento(alvo, obra, ps) {
   const busca = semAcento(estado.buscaOrc || '');
   const linhas = obra.itens.filter((i) => !busca || semAcento(`${i.codigo} ${i.descricao}`).includes(busca));
   alvo.innerHTML = `
-    <p class="mudo">O orçamento como veio do Excel, só para consulta. Para mudar, altere a planilha e importe de novo.</p>
+    <p class="mudo">O orçamento como veio do Excel, só para consulta: a planilha é a base e o sistema nunca escreve nela.</p>
+    <div class="linha-doc"><span class="peq">Mudou o orçamento? Altere a planilha e traga a nova versão. O sistema mostra o que mudou e mantém as compras.${obra.versoesOrcamento?.length ? ` <span class="mudo">Já foi atualizada ${obra.versoesOrcamento.length}×.</span>` : ''}</span><button class="btn btn-pri" id="btVersao">Trazer planilha atualizada</button></div>
     <div class="barra-ferr"><input type="search" id="buscaOrc" placeholder="Buscar código ou descrição" value="${esc(estado.buscaOrc || '')}" style="width:280px">
       <span class="mudo peq">${folhas(obra).length} itens · custo ${brl(folhas(obra).reduce((a, i) => a + i.custo, 0))} · venda ${brl(folhas(obra).reduce((a, i) => a + i.venda, 0))}</span></div>
     <div class="tabela-wrap"><table data-tabela="orcamento">
@@ -436,6 +469,7 @@ function modOrcamento(alvo, obra, ps) {
           <td class="num mudo">${i.quantidade != null ? `${i.quantidade.toLocaleString('pt-BR')} ${esc(i.unidade || '')}` : ''}</td>
           <td class="num">${numero(i.custoMO)}</td><td class="num">${numero(i.custoMat)}</td><td class="num">${numero(i.custo)}</td><td class="num">${numero(p.meta)}</td><td class="num">${numero(i.venda)}</td></tr>`;
       }).join('')}</tbody></table></div>`;
+  document.getElementById('btVersao').onclick = () => { estado.atualizar = obra.id; ir('#/orcamentos'); };
   ligarBusca('buscaOrc', (v) => { estado.buscaOrc = v; modOrcamento(alvo, obra, ps); });
   alvo.querySelectorAll('tr.folha[data-item]').forEach((tr) => tr.addEventListener('click', () => gavetaItem(obra.id, tr.dataset.item)));
 }
@@ -497,7 +531,7 @@ function modConfig(alvo, obra, ps) {
       <div class="linha-doc"><input type="text" id="cnpjEmpresa" value="${esc(store.empresa().cnpj || '')}" placeholder="00.000.000/0000-00" style="width:220px"><button class="btn" id="salvaEmpresa">Salvar</button><span class="peq" id="msgEmpresa"></span></div>
       <p class="mudo peq">Usado para conferir o pagador de cada boleto. Vale para todas as obras e fica só neste navegador.</p></div>
     ${blocoVerbasInternas(obra, ps) || '<div class="card mudo">Nenhum item marcado como verba interna.</div>'}
-    <div class="card linha-acoes" style="justify-content:space-between"><span class="mudo peq">Origem: ${esc(obra.origem?.arquivo || '')}, importada ${dataBR(obra.criadaEm)}</span>
+    <div class="card linha-acoes" style="justify-content:space-between"><span class="mudo peq">Origem: ${esc(obra.origem?.arquivo || '')}, importada ${dataBR(obra.versoesOrcamento?.length ? obra.versoesOrcamento[obra.versoesOrcamento.length - 1].ate : obra.criadaEm)}${(obra.versoesOrcamento || []).slice().reverse().map((v) => `<br>Trocada em ${dataBR(v.ate)} por ${esc(v.trocadaPor)}. Antes: ${esc(v.arquivo || 'sem nome')}, custo ${brl(v.custo)}, ${Number(v.n)} itens`).join('')}</span>
       <span><button class="btn" id="baixaObra">⬇ Baixar cópia</button> <button class="btn btn-txt btn-perigo" id="excluir">Excluir obra deste navegador</button></span></div>`;
   document.getElementById('btnAvisos').onclick = () => gavetaAvisos(obra.id);
   document.getElementById('salvaEmpresa').onclick = () => {

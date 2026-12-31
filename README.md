@@ -38,6 +38,7 @@ Telas internas mostram o cabeçalho com nº de itens, BDI de M.O., BDI de materi
 - **Captador da SEFAZ (v0.8, em teste).** Script para Windows que busca as notas com o certificado instalado no computador. Ver [captador/LEIA-ME.txt](captador/LEIA-ME.txt).
 - **Curva S (v0.8).** Previsto (linha de base congelada) × executado (informado por disciplina) × gasto, em % da meta.
 - **Saldo para a obra (v0.8).** Mensagem pronta para o WhatsApp com o que passou, o que está acabando e o que ainda pode comprar. Sem custo, venda ou BDI.
+- **Planilha atualizada (v0.8.1).** Trazer a planilha de novo atualiza a mesma obra: mostra o que mudou e mantém as compras.
 - **Cópia de segurança e obra de treino (v0.8).**
 
 Fora desta fase: dados compartilhados entre computadores (servidor), WhatsApp automático, medições, contas a receber e caixa.

@@ -345,3 +345,9 @@ a.btn { text-decoration: none; display: inline-block; } a.btn-pri { color: #fff;
   .gaveta .pe { flex-wrap: wrap; }
 }
 table[data-tabela^="notas"] td:last-child { min-width: 250px; }
+
+/* v0.8.1 — planilha atualizada */
+.alerta-card { border-color: #f1b9a6; background: #fff8f5; } .alerta-card select { max-width: 340px; }
+.lista-itens { margin: 4px 0 14px; padding-left: 18px; max-height: 240px; overflow: auto; }
+@media (max-width: 700px) { .card.cand { flex-wrap: wrap; } .alerta-card select, #modoImp { max-width: 100%; width: 100%; } }
+@media (max-width: 700px) { .kpis.abc { grid-template-columns: 1fr; } }
