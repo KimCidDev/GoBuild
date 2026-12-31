@@ -32,7 +32,7 @@ import { semAcento, norm } from './domain/texto.js';
 import { ligarOrdenacao } from './ui/ordenar.js';
 import { esc, cls, lista, pct, dataBR, dataCurta, ROTULO_STATUS, pill, natPill, seg, ligarSeg, ligarBusca, barra, baixarCSV, LEGENDA_FAIXAS } from './ui/html.js';
 
-const VERSAO = 'v0.8.4 · fase 1';
+const VERSAO = 'v0.8.5 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -345,7 +345,7 @@ function viewObra(id, modulo) {
   if (modulo === 'notas') { ir('#/notas'); return; } // a nota chega pelo CNPJ da empresa, não por obra
   if (!moduloVisivel(modulo, equipe)) modulo = 'visao';
   const ps = posicoes(obra);
-  const t = totaisDaObra(obra);
+  const t = totaisDaObra(obra, ps);
   const base = `#/obra/${encodeURIComponent(obra.id)}`;
   const atual = MODULOS.flatMap((g) => g.itens).find((i) => i.id === modulo);
   const paraFornecedor = modulo === 'escopo'; // escopo vai para cotação: sem BDI, redução nem valores

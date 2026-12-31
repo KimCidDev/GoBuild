@@ -533,17 +533,15 @@ export function posicoes(obra) {
   return res;
 }
 
-export function totaisDaObra(obra) {
-  const ps = posicoes(obra);
-  const t = { meta: 0, custo: 0, venda: 0, comprometido: 0, realizado: 0, pendente: 0, nPendentes: 0,
-    internas: { n: 0, orcado: 0, realizado: 0, venda: 0 } };
+export function totaisDaObra(obra, ps = posicoes(obra)) {
+  const t = { meta: 0, custo: 0, comprometido: 0, realizado: 0, pendente: 0, nPendentes: 0, internas: { n: 0, orcado: 0 } };
   for (const f of folhas(obra)) {
     const p = ps.get(f.codigo);
     if (p.interna) {
-      t.internas.n += 1; t.internas.orcado += p.custo; t.internas.realizado += p.realizado + p.comprometido; t.internas.venda += p.venda;
+      t.internas.n += 1; t.internas.orcado += p.custo;
       continue;
     }
-    t.meta += p.meta; t.custo += p.custo; t.venda += p.venda;
+    t.meta += p.meta; t.custo += p.custo;
     t.comprometido += p.comprometido; t.realizado += p.realizado;
   }
   for (const l of pendentes(obra)) { t.pendente += l.valor; t.nPendentes += 1; }

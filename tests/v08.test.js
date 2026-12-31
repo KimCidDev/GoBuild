@@ -12,7 +12,7 @@ const itens = [
   { codigo: '3', descricao: 'LIMPEZA', folha: false, nivel: 1 }, { codigo: '3.1', descricao: 'Limpeza final', folha: true, nivel: 2, custo: 50000, venda: 70000 },
 ];
 const nova = () => {
-  let o = criarObra({ nome: 'Obra X', itens, metaPct: 0, verbasInternas: [], cronograma: [{ disciplina: '1', diaInicio: 1, diaFim: 2 }, { disciplina: '2', diaInicio: 3, diaFim: 5 }] });
+  const o = criarObra({ nome: 'Obra X', itens, metaPct: 0, verbasInternas: [], cronograma: [{ disciplina: '1', diaInicio: 1, diaFim: 2 }, { disciplina: '2', diaInicio: 3, diaFim: 5 }] });
   return definirCadastro(o, { ...o.cadastro, nome: 'Obra X', dataInicio: '2027-01-05' });
 };
 const comprar = (o, valor, data, codigo) => registrarCompra(o, { fornecedor: 'F', valor, data, aplicacoes: codigo ? [{ codigo, valor }] : [] }, 'Ana');

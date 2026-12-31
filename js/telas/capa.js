@@ -17,8 +17,8 @@ const migalha = (titulo) => `<div class="mudo peq"><a href="#/">Início</a> › 
 // Resumo gerencial de uma obra (sugestão da ata para o painel geral: meta, realizado,
 // comprometido, saldo e principais desvios).
 function resumoObra(o) {
-  const t = totaisDaObra(o);
   const ps = posicoes(o);
+  const t = totaisDaObra(o, ps);
   const fs = folhasDaMeta(o);
   const desvios = fs.filter((f) => ['acima-meta', 'estouro'].includes(ps.get(f.codigo).status)).length;
   const prejuizo = fs.filter((f) => ps.get(f.codigo).status === 'estouro').length;
