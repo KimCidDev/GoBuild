@@ -8,7 +8,7 @@ const NOME = { previsto: 'Previsto', executado: 'Executado', gasto: 'Gasto' };
 const pct0 = (x) => `${Math.round(x * 100)}%`;
 
 // % executado num dia qualquer: linha reta entre duas informações; nada depois da última.
-export function executadoEm(executado, dia) {
+function executadoEm(executado, dia) {
   const depois = executado.findIndex((e) => e.dia >= dia);
   if (depois < 0) return null;
   const b = executado[depois], a = executado[depois - 1];
@@ -35,7 +35,7 @@ export function desenharCurva(alvo, c) {
   const hojeDentro = c.diaHoje != null && c.diaHoje >= 0 && c.diaHoje <= ult;
 
   // rótulos no fim de cada linha, afastados para não encavalar
-  const fins = [['previsto', prev], ['executado', exec], ['gasto', gasto]].filter(([, ps]) => ps.length > (0))
+  const fins = [['previsto', prev], ['executado', exec], ['gasto', gasto]].filter(([, ps]) => ps.length)
     .map(([k, ps]) => ({ k, px: x(ps[ps.length - 1][0]), py: y(ps[ps.length - 1][1]), v: ps[ps.length - 1][1] })).sort((a, b) => a.py - b.py);
   for (let i = 1; i < fins.length; i++) fins[i].ly = Math.max(fins[i].py, (fins[i - 1].ly ?? fins[i - 1].py) + 15);
 

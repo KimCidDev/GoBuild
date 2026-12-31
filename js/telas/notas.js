@@ -61,7 +61,7 @@ async function arquivosDoArraste(dt) {
   return out;
 }
 
-export function viewNotas({ app, gaveta, ir, voltar }) {
+export function viewNotas({ app, gaveta }) {
   const temTreino = store.listar().some((o) => o.treino);
   if (!temTreino) treino = false;
   const obras = obrasDoModo();
@@ -78,7 +78,7 @@ export function viewNotas({ app, gaveta, ir, voltar }) {
     .map((x) => ({ ...x, c: filtro === 'conferir' ? acharCandidatos(x.n, indice) : [] }));
   const certas = lista.filter((x) => x.c[0]?.certo);
   for (const k of [...marcadas]) if (!certas.some((x) => x.n.chave === k)) marcadas.delete(k);
-  const redesenhar = () => viewNotas({ app, gaveta, ir, voltar });
+  const redesenhar = () => viewNotas({ app, gaveta });
 
   const sugestao = (x) => {
     if (filtro === 'conferir') {
@@ -92,7 +92,7 @@ export function viewNotas({ app, gaveta, ir, voltar }) {
     return '';
   };
 
-  app.innerHTML = `${voltar ? '' : '<div class="mudo peq"><a href="#/">Início</a> › Notas fiscais</div>'}<h1>${voltar ? '' : 'Notas fiscais'}</h1>
+  app.innerHTML = `<div class="mudo peq"><a href="#/">Início</a> › Notas fiscais</div><h1>Notas fiscais</h1>
     <p class="mudo">As notas emitidas contra o CNPJ da Go!, sem passar pelo Conta Azul. O sistema lê o XML, acha a compra que já foi lançada e a Mariana aprova. Ligar a nota não muda o gasto.</p>
     ${temTreino ? `<label class="sugere" style="cursor:pointer;margin:0 0 12px"><input type="checkbox" id="modoTreino" ${treino ? 'checked' : ''}> <span><strong>Modo treino</strong>: ligar as notas só às obras de treino. ${treino ? 'Nada aqui vale para as obras de verdade.' : ''}</span></label>` : ''}
     <label class="solta solta-menor" id="soltaXml"><strong>Trazer notas (XML)</strong><span class="mudo">Arraste os arquivos ou a pasta inteira aqui, ou clique para escolher os arquivos</span><input type="file" id="arqXml" accept=".xml,text/xml" multiple hidden></label>
@@ -161,18 +161,18 @@ export function viewNotas({ app, gaveta, ir, voltar }) {
     recado = `${n ? `<div class="resumo-conf ok">✓ ${n} nota(s) aprovada(s).</div>` : ''}${erros.length ? `<div class="erros">${erros.map(esc).join('<br>')}</div>` : ''}`;
     redesenhar(); recado = '';
   });
-  app.querySelectorAll('tr[data-nota]').forEach((tr) => tr.addEventListener('click', () => gavetaNota(tr.dataset.nota, { gaveta, ir, redesenhar })));
+  app.querySelectorAll('tr[data-nota]').forEach((tr) => tr.addEventListener('click', () => gavetaNota(tr.dataset.nota, { gaveta, redesenhar })));
 }
 
-function gavetaNota(chave, { gaveta, ir, redesenhar }) {
+function gavetaNota(chave, { gaveta, redesenhar }) {
   const n = store.notas().find((x) => x.chave === chave);
   if (!n) return;
   const obras = obrasDoModo();
   const vinc = vinculosPorChave(obras);
-  const s = situacaoDaNota(n, vinc, store.empresa().cnpj || '');
+  const cnpj = store.empresa().cnpj || '';
+  const s = situacaoDaNota(n, vinc, cnpj);
   const cands = s === 'conferir' ? acharCandidatos(n, indexarCompras(obras, store.fornecedores())) : [];
   const v = vinc.get(chave);
-  const cnpj = store.empresa().cnpj || '';
   const g = gaveta.abrirGaveta(`
     <header><div><div class="mudo peq">${TIPO_NOTA[n.modelo]} ${esc(n.numero)}${n.serie ? ` · série ${esc(n.serie)}` : ''} · emitida em ${dataCurta(n.emissao)}</div><h2>${esc(n.emitente.nome || n.emitente.fantasia)}</h2>
       <div class="mudo">${brl(n.valor)}${n.valorLiquido ? ` · líquido ${brl(n.valorLiquido)} (com retenções)` : ''} · ${esc(fmtDoc(n.emitente.documento))}</div></div><button class="fechar" aria-label="Fechar">×</button></header>

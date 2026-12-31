@@ -1,11 +1,12 @@
 // Cópia de segurança e passagem de obra entre computadores (enquanto não há servidor), e obra de treino.
 // O arquivo pode vir de qualquer lugar: tudo é validado antes de entrar.
 import { normalizarObra } from './obra.js';
+import { agora, novoId } from './comum.js';
 
-export const FORMATO = 'gobuild-copia';
+const FORMATO = 'gobuild-copia';
 
 export function montarCopia({ obras, clientes = [], fornecedores = [], notas = [] }, quem = '') {
-  return { formato: FORMATO, versao: 1, feitaEm: new Date().toISOString(), feitaPor: String(quem || '').trim(), obras, clientes, fornecedores, notas };
+  return { formato: FORMATO, versao: 1, feitaEm: agora(), feitaPor: String(quem || '').trim(), obras, clientes, fornecedores, notas };
 }
 
 const inteiro = (n) => Number.isSafeInteger(n);
@@ -77,7 +78,7 @@ export function obraDeTreino(obra, { emBranco = false } = {}) {
   const c = structuredClone(obra);
   const nome = `TREINO · ${obra.nome.replace(/^TREINO · /, '')}`;
   return {
-    ...c, id: `treino-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, nome, treino: true, criadaEm: new Date().toISOString(),
+    ...c, id: novoId('treino'), nome, treino: true, criadaEm: agora(),
     // compra de treino nunca fica ligada à nota de verdade
     lancamentos: emBranco ? [] : c.lancamentos.map(({ nota, ...l }) => l),
     escopo: emBranco ? {} : c.escopo,

@@ -3,10 +3,11 @@
 import { chaveFornecedor } from './sugestoes.js';
 import { STATUS_DOC } from './obra.js';
 import { normalizarDocumento, cnpjValido, cpfValido } from './financeiro.js';
+import { ehEmail, novoId } from './comum.js';
 
 const limpo = (v) => String(v ?? '').trim();
 // CNPJ (inclusive o alfanumérico, desde 07/2026) ou CPF, com dígito verificador.
-export function validarDocumentoFiscal(doc) {
+function validarDocumentoFiscal(doc) {
   const d = normalizarDocumento(doc);
   if (!d) return '';
   if (d.length !== 11 && d.length !== 14) throw new Error('CPF tem 11 dígitos e CNPJ tem 14 caracteres.');
@@ -15,18 +16,19 @@ export function validarDocumentoFiscal(doc) {
 }
 function validarEmail(email) {
   const e = limpo(email).toLowerCase();
-  if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error(`E-mail inválido: ${e}`);
+  if (e && !ehEmail(e)) throw new Error(`E-mail inválido: ${e}`);
   return e;
 }
+
+const contatos = (d) => ({ contato: limpo(d.contato), telefone: limpo(d.telefone), email: validarEmail(d.email), observacao: limpo(d.observacao) });
 
 // Cliente: quem contrata a obra (lojista, rede, franquia).
 export function criarCliente(dados, id) {
   const nome = limpo(dados.nome);
   if (!nome) throw new Error('Informe o nome do cliente.');
   return {
-    id: id || `cli-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    nome, documento: validarDocumentoFiscal(dados.documento), contato: limpo(dados.contato),
-    telefone: limpo(dados.telefone), email: validarEmail(dados.email), observacao: limpo(dados.observacao),
+    id: id || novoId('cli'),
+    nome, documento: validarDocumentoFiscal(dados.documento), ...contatos(dados),
   };
 }
 
@@ -34,15 +36,14 @@ export function criarCliente(dados, id) {
 // pesquisáveis; CNPJ confirma a empresa; e-mail é para onde vai o pedido de boleto.
 // As chaves ligam o cadastro aos lançamentos de todas as obras pelos dois nomes.
 export function criarFornecedor(dados, id) {
-  const nome = limpo(dados.nome || dados.razaoSocial);
+  const nome = limpo(dados.nome);
   const nomeFantasia = limpo(dados.nomeFantasia);
   if (!nome && !nomeFantasia) throw new Error('Informe a razão social ou o nome fantasia do fornecedor.');
   return {
-    id: id || `for-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    id: id || novoId('for'),
     nome: nome || nomeFantasia, nomeFantasia, chave: chaveFornecedor(nome || nomeFantasia),
     chaves: [...new Set([nome, nomeFantasia].filter(Boolean).map(chaveFornecedor))], documento: validarDocumentoFiscal(dados.documento),
-    categoria: limpo(dados.categoria), contato: limpo(dados.contato), telefone: limpo(dados.telefone),
-    email: validarEmail(dados.email), observacao: limpo(dados.observacao),
+    categoria: limpo(dados.categoria), ...contatos(dados),
   };
 }
 
@@ -54,7 +55,7 @@ export function salvarNaLista(lista, registro) {
 export function fornecedoresGerais(obras, cadastrados = []) {
   const m = new Map();
   const pegar = (chave) => {
-    if (!m.has(chave)) m.set(chave, { chave, cadastro: null, nomes: new Map(), obras: new Map(), n: 0, total: 0, semNF: 0, itens: new Map() });
+    if (!m.has(chave)) m.set(chave, { chave, cadastro: null, nomes: new Map(), obras: new Map(), n: 0, total: 0, semNF: 0 });
     return m.get(chave);
   };
   const apelidos = new Map(); // chave do nome fantasia → chave principal
@@ -71,7 +72,6 @@ export function fornecedoresGerais(obras, cadastrados = []) {
       if (l.statusDocumento !== STATUS_DOC.NF) f.semNF += l.valor;
       f.nomes.set(l.fornecedor, (f.nomes.get(l.fornecedor) || 0) + 1);
       f.obras.set(o.id, o.nome);
-      for (const a of l.aplicacoes) f.itens.set(`${o.id}|${a.codigo}`, (f.itens.get(`${o.id}|${a.codigo}`) || 0) + a.valor);
     }
   }
   return [...m.values()].map((f) => {
@@ -79,7 +79,6 @@ export function fornecedoresGerais(obras, cadastrados = []) {
     return {
       ...f,
       nome: f.cadastro?.nomeFantasia || f.cadastro?.nome || (maisUsado ? String(maisUsado[0] ?? '').replace(/\s+\d+-\d+\s*$/, '') : f.chave),
-      principais: [...f.itens.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k.split('|')[1]),
     };
   }).sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
 }

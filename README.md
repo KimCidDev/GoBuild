@@ -61,7 +61,7 @@ Nesta fase **não há servidor**. O `.xlsx` é lido no próprio navegador (Sheet
 ## Estrutura
 
 ```
-js/domain/     regras de negócio (sem interface): obra, saldo, rateio, sugestões, notas (XML), curva S, recado, cópia, regras provisórias
+js/domain/     regras de negócio (sem interface): obra, saldo, rateio, sugestões, notas (XML), curva S, recado, cópia, regras provisórias (peças usadas por todas em comum.js)
 js/import/     leitura do Excel e importador da planilha padrão
 js/ui/html.js  peças de HTML com escape (toda saída de texto passa por esc)
 js/ui/ordenar.js  ordenação de todas as tabelas · js/ui/curva.js  desenho da curva S

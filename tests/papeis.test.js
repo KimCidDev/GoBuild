@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { criarObra, definirEscopo, definirCadastro, apropriar, posicoes, itemPorCodigo } from '../js/domain/obra.js';
+import { criarObra, definirEscopo, posicoes } from '../js/domain/obra.js';
 import { tarefasDeHoje, faltaContratar, contasAte, vePrecoDeVenda, PAPEIS } from '../js/domain/hoje.js';
 import { receberNotas, lerNota, definirResposta, respostasProntas, arquivoDeRespostas, listaDoContador, mesesDasNotas, diasParaResponder, podeResponder, vinculosPorChave } from '../js/domain/notas.js';
 import { nfe, nfse, chaveNFe, GO } from './apoio/xml-exemplo.js';

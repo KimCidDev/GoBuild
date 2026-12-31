@@ -1,12 +1,12 @@
 // Previsto × realizado: a Curva S da obra e a tabela por disciplina.
-import { curvaS, lerCurva, fixarLinhaBase, registrarAvanco, avancoAtual, previstoDaDisciplina, pesosDaObra } from '../domain/curva-s.js';
+import { curvaS, lerCurva, fixarLinhaBase, registrarAvanco, avancoAtual, previstoDaDisciplina } from '../domain/curva-s.js';
 import { brl, numero } from '../domain/dinheiro.js';
+import { diaLocal } from '../domain/comum.js';
 import { store } from '../store.js';
 import { esc, pct, pill, barra, dataBR, dataCurta } from '../ui/html.js';
 import { desenharCurva, tabelaDaCurva } from '../ui/curva.js';
 
 const p1 = (x) => pct(Math.round(x * 1000) / 1000);
-const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
 export function modRelatorio(alvo, obra, ps, t, base, ctx) {
   const c = curvaS(obra);
@@ -70,13 +70,13 @@ export function modRelatorio(alvo, obra, ps, t, base, ctx) {
 function gavetaAvanco(obraId, ctx) {
   const obra = store.obter(obraId);
   const c = curvaS(obra);
-  const ds = pesosDaObra(obra).disciplinas;
+  const ds = c.disciplinas;
   const prev = (cod) => (c.diaHoje == null ? null : previstoDaDisciplina(c.base.linhas.find((l) => l.codigo === cod), c.diaHoje));
   const g = ctx.abrirGaveta(`
     <header><div><div class="mudo peq">${esc(obra.nome)}</div><h2>Quanto está pronto?</h2>
       <div class="mudo peq">Pergunte à obra uma vez por semana. Não precisa ser exato: 0, 25, 50, 75 ou 100% já resolve.</div></div><button class="fechar" aria-label="Fechar">×</button></header>
     <div class="corpo">
-      <div class="campo"><label for="avData">Situação em</label><input type="date" id="avData" value="${hojeISO()}" max="${hojeISO()}" style="width:170px"></div>
+      <div class="campo"><label for="avData">Situação em</label><input type="date" id="avData" value="${diaLocal()}" max="${diaLocal()}" style="width:170px"></div>
       ${ds.map((d) => { const a = avancoAtual(obra, d.codigo); const pv = prev(d.codigo); return `<div class="av-lin" data-d="${esc(d.codigo)}">
         <div><strong>${esc(d.descricao)}</strong><div class="mudo peq">vale ${p1(d.peso)} da obra${pv != null ? ` · previsto até hoje ${Math.round(pv * 100)}%` : ''}${a ? ` · último ${a.pct}% em ${dataCurta(a.data)}, por ${esc(a.por)}` : ''}</div></div>
         <div class="av-bot">${[0, 25, 50, 75, 100].map((v) => `<button type="button" class="chip" data-p="${v}">${v}</button>`).join('')}<input type="text" inputmode="numeric" class="num" value="${a ? a.pct : ''}" data-antes="${a ? a.pct : ''}" placeholder="—" aria-label="Avanço de ${esc(d.descricao)} em %"> %</div></div>`; }).join('')}

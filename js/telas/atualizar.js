@@ -8,7 +8,7 @@ import { esc, pct } from '../ui/html.js';
 const seta = (a, b, f = brl) => (a === b ? f(a) : `${f(a)} → <strong>${f(b)}</strong>`);
 const rot = (i) => `${i.codigo} — ${i.descricao}`;
 
-// Desenha em `alvo` e devolve { comparacao, ler() } com as escolhas da pessoa.
+// Desenha em `alvo` e devolve { falta(), ler() }: o que ainda falta escolher e as escolhas da pessoa.
 export function telaComparacao(alvo, obra, proposta, aoMudar) {
   const c = compararOrcamento(obra, proposta);
   const novas = folhas(proposta);
@@ -46,7 +46,6 @@ export function telaComparacao(alvo, obra, proposta, aoMudar) {
   const selects = [...alvo.querySelectorAll('[data-destino]')];
   [...selects, alvo.querySelector('#atQuem')].forEach((x) => x.addEventListener('input', aoMudar));
   return {
-    comparacao: c,
     falta: () => (selects.some((s) => s.value === '?') ? 'Escolha para onde vão as compras dos itens que saíram.' : !alvo.querySelector('#atQuem').value.trim() ? 'Informe quem está atualizando.' : ''),
     ler: () => ({ quem: alvo.querySelector('#atQuem').value.trim(), opcoes: { metaPct: pctAtual(), destinos: Object.fromEntries(selects.map((s) => [s.dataset.destino, s.value])), notas: [...alvo.querySelectorAll('[data-nota]:checked')].map((x) => x.dataset.nota) } }),
   };

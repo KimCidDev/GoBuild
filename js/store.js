@@ -55,6 +55,7 @@ function gravarLista(k, v) {
   try { localStorage.setItem(k, JSON.stringify(v)); } catch { throw new Error('Não consegui gravar neste navegador (armazenamento bloqueado ou cheio).'); }
 }
 
+const lerObjeto = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
 const lerSimples = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch { return padrao; } };
 const gravarSimples = (k, v) => { try { localStorage.setItem(k, v); } catch { /* preferência: não é crítico */ } };
 
@@ -101,10 +102,10 @@ export const store = {
   gravarFornecedores: (v) => gravarGlobal(CHAVE_FORNECEDORES, 'fornecedores', v),
   notas: () => lerLista(CHAVE_NOTAS),
   gravarNotas: (v) => gravarGlobal(CHAVE_NOTAS, 'notas', v),
-  empresa: () => { try { return JSON.parse(localStorage.getItem(CHAVE_EMPRESA) || '{}') || {}; } catch { return {}; } },
+  empresa: () => lerObjeto(CHAVE_EMPRESA),
   definirEmpresa: (e) => { const antes = store.empresa(); gravarLista(CHAVE_EMPRESA, e); ouvinte?.empresaMudou(antes, e); },
-  ultimaCopia: (id) => { try { return JSON.parse(localStorage.getItem(CHAVE_COPIA) || '{}')[id] || ''; } catch { return ''; } },
-  marcarCopia(ids) { let m = {}; try { m = JSON.parse(localStorage.getItem(CHAVE_COPIA) || '{}') || {}; } catch { /* recomeça */ } for (const i of ids) m[i] = new Date().toISOString(); gravarSimples(CHAVE_COPIA, JSON.stringify(m)); },
+  ultimaCopia: (id) => lerObjeto(CHAVE_COPIA)[id] || '',
+  marcarCopia(ids) { const m = lerObjeto(CHAVE_COPIA); for (const i of ids) m[i] = new Date().toISOString(); gravarSimples(CHAVE_COPIA, JSON.stringify(m)); },
   // Com login, o nome é o da pessoa que entrou e não dá para trocar.
   usuario: () => identidade?.nome || lerSimples(CHAVE_USUARIO, ''),
   definirUsuario: (nome) => { if (!identidade) gravarSimples(CHAVE_USUARIO, nome); },

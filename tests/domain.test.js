@@ -360,7 +360,7 @@ test('cronograma no sistema: tarefas, quadradinhos, arrastar, Go!/cliente e entr
 test('apropriação rápida: cada nota pendente vai inteira para o item mais provável', async () => {
   const { previaRapida, apropriarRapido } = await import('../js/domain/rapida.js');
   const { pendentes } = await import('../js/domain/obra.js');
-  let obra = criarObra({ nome: 'X', itens: itensPintura(), lancamentos: [
+  const obra = criarObra({ nome: 'X', itens: itensPintura(), lancamentos: [
     { id: 'h', tipo: TIPO.REALIZADO, fornecedor: 'Tintas Sul', valor: R(50), aplicacoes: [{ codigo: '14.2.3', valor: R(50) }] },
     { id: 'p1', tipo: TIPO.REALIZADO, fornecedor: 'Tintas Sul', valor: R(80), aplicacoes: [] },
     { id: 'p2', tipo: TIPO.REALIZADO, fornecedor: 'Fulano', valor: R(10), aplicacoes: [] },

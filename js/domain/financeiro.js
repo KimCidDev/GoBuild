@@ -11,8 +11,8 @@
 //    que NÃO autoriza pagamento.
 
 import { STATUS_DOC } from './obra.js';
+import { agora, ehData, exigirQuem, novoId } from './comum.js';
 
-const agora = () => new Date().toISOString();
 const limpo = (v) => String(v ?? '').trim();
 
 // ---------- CPF / CNPJ (inclui o CNPJ alfanumérico, válido desde julho de 2026) ----------
@@ -47,7 +47,7 @@ export function cpfValido(v) {
   return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
 }
 
-export const documentoFiscalValido = (v) => cnpjValido(v) || cpfValido(v);
+const documentoFiscalValido = (v) => cnpjValido(v) || cpfValido(v);
 
 // ---------- Linha digitável do boleto bancário (47 dígitos) ----------
 function mod10(num) {
@@ -95,7 +95,7 @@ export function lerLinhaDigitavel(texto, referencia) {
   const fator = Number(d.slice(33, 37));
   const valor = Number(d.slice(37, 47)); // centavos
   if (!camposOk || !geralOk) return { valida: false, erro: 'Dígito verificador não confere: linha digitada errada ou adulterada.', digitos: d };
-  return { valida: true, digitos: d, codigoBarras: barras, banco: d.slice(0, 3), valor, vencimento: vencimentoDoFator(fator, referencia), fator };
+  return { valida: true, digitos: d, banco: d.slice(0, 3), valor, vencimento: vencimentoDoFator(fator, referencia) };
 }
 
 // ---------- Cobrança (boletos de um lançamento) ----------
@@ -119,7 +119,7 @@ export function estadoCobranca(l) {
 export const somaParcelas = (l) => boletosDe(l).reduce((a, b) => a + (b.valor || 0), 0);
 
 // Conferência automática de UM boleto (ata, item 5). Devolve itens ok/falha/aviso e o resultado.
-//   ctx: { cnpjEmitente, cnpjEmpresa, valorNF, linhasEmUso: Map(digitos → descrição) }
+//   ctx: { cnpjEmitente, cnpjEmpresa, linhasEmUso: Map(digitos → descrição) }
 export function conferirBoleto(boleto, ctx) {
   const itens = [];
   const ok = (t) => itens.push({ nivel: 'ok', texto: t });
@@ -166,18 +166,12 @@ function mudarLancamento(obra, id, fn) {
   if (!achou) throw new Error('Lançamento não encontrado.');
   return { ...obra, lancamentos };
 }
-const exigirQuem = (quem) => { const q = limpo(quem); if (!q) throw new Error('Informe quem está fazendo.'); return q; };
 const bloqueadoSePago = (l) => { if (pagamentoDe(l).estado === 'pago') throw new Error('Lançamento já pago: desfaça a baixa antes de mudar.'); };
-
-// NF recebida exige o número da nota (ata, item 1).
-export function exigirNumeroNF(status, documento) {
-  if (status === STATUS_DOC.NF && !/\d/.test(limpo(documento))) throw new Error('Para marcar NF recebida, informe o número da nota.');
-}
 
 export function definirDadosPagamento(obra, id, { formaPagamento, cnpjEmitente, vencimento }, quem) {
   const q = exigirQuem(quem);
   if (cnpjEmitente && !documentoFiscalValido(cnpjEmitente)) throw new Error('CNPJ/CPF do emitente inválido.');
-  if (vencimento && !/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) throw new Error('Vencimento inválido.');
+  if (vencimento && !ehData(vencimento)) throw new Error('Vencimento inválido.');
   return mudarLancamento(obra, id, (l) => {
     bloqueadoSePago(l);
     return {
@@ -201,7 +195,7 @@ export function registrarSolicitacaoBoleto(obra, id, { para }, quem) {
 export function salvarBoleto(obra, id, boleto, quem, ctx) {
   const q = exigirQuem(quem);
   const b = {
-    id: boleto.id || `bol-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    id: boleto.id || novoId('bol'),
     parcela: limpo(boleto.parcela), valor: boleto.valor, vencimento: boleto.vencimento || null,
     linhaDigitavel: String(boleto.linhaDigitavel ?? '').replace(/\D/g, ''), cnpjBeneficiario: normalizarDocumento(boleto.cnpjBeneficiario),
     cnpjPagador: normalizarDocumento(boleto.cnpjPagador), registradoPor: q, registradoEm: agora(),
@@ -209,7 +203,7 @@ export function salvarBoleto(obra, id, boleto, quem, ctx) {
   if (!Number.isInteger(b.valor) || b.valor <= 0) throw new Error('Informe o valor da parcela.');
   return mudarLancamento(obra, id, (l) => {
     bloqueadoSePago(l);
-    const conferencia = conferirBoleto(b, { ...ctx, cnpjEmitente: l.cnpjEmitente, valorNF: l.valor });
+    const conferencia = conferirBoleto(b, { ...ctx, cnpjEmitente: l.cnpjEmitente });
     const boletos = [...boletosDe(l).filter((x) => x.id !== b.id), { ...b, conferencia }];
     return { ...l, boletos, pagamento: pagamentoDe(l).estado === 'financeiro-ok' ? { estado: 'aberto' } : pagamentoDe(l) };
   });
@@ -263,7 +257,7 @@ export function marcarFinanceiroOK(obra, id, quem) {
 
 export function darBaixa(obra, id, { dataPagamento }, quem) {
   const q = exigirQuem(quem);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataPagamento || '')) throw new Error('Informe a data efetiva do pagamento.');
+  if (!ehData(dataPagamento)) throw new Error('Informe a data efetiva do pagamento.');
   if (dataPagamento > agora().slice(0, 10)) throw new Error('A baixa registra um pagamento já feito: a data não pode ser futura.');
   return mudarLancamento(obra, id, (l) => {
     if (pagamentoDe(l).estado !== 'financeiro-ok') throw new Error('Só dá baixa em lançamento com Financeiro OK.');
@@ -281,11 +275,10 @@ export function desfazerPagamento(obra, id, quem) {
 }
 
 // Linhas digitáveis já usadas em todas as obras do navegador (para achar duplicidade).
-export function linhasEmUso(obras, ignorar = null) {
+export function linhasEmUso(obras) {
   const m = new Map();
   for (const o of obras) for (const l of o.lancamentos) for (const b of boletosDe(l)) {
-    if (b.id === ignorar || !b.linhaDigitavel) continue;
-    m.set(b.linhaDigitavel, `${o.nome} · ${l.fornecedor} (${l.documento || 'sem doc.'})`);
+    if (b.linhaDigitavel) m.set(b.linhaDigitavel, `${o.nome} · ${l.fornecedor} (${l.documento || 'sem doc.'})`);
   }
   return m;
 }
