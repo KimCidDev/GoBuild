@@ -164,3 +164,4 @@ Resumo de 14/12: visão ampla para Pietro, Anderson, Mariana e Marcelo; Ana e eq
 - Classe pelo custo do item: A até 80%, B até 95%, C o resto.
 - Cada item mostra a data de entrada, a contratação e o fornecedor, que vêm do Escopo.
 - **Falta contratar:** itens A e B sem contrato e sem compra, do prazo mais próximo ao mais distante.
+- **Compra errada (v0.8.4):** só a compra lançada no app pode ser excluída, com motivo e nome. Ela sai das contas e fica em "Compras excluídas". Compra da planilha é corrigida na planilha; compra liberada ou paga precisa ser desfeita antes em Contas a pagar.

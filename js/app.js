@@ -1,7 +1,7 @@
 import { lerPasta, pastaDeJSON } from './import/xlsx-adapter.js';
 import { importarPlanilhaPadrao, MOTIVOS } from './import/planilha-padrao.js';
 import {
-  criarObra, posicoes, totaisDaObra, pendentes, extrato, apropriar, problemasDoRateio,
+  criarObra, posicoes, totaisDaObra, pendentes, extrato, apropriar, excluirCompra, problemasDoRateio,
   avaliarPedidoCV, avaliarCompraCA, itemPorCodigo, folhas, folhasDaMeta, metaDoItem, ehDescendente, candidatosVerbaInterna,
   ROTULO_DOC, DICA_DOC, AGUARDANDO_NOTA, STATUS_DOC, definirStatusDocumento, curvaABC, urgenciaDoEscopo, diasAte, definirEscopo, definirEscopoEmLote, escopoDoItem, ROTULO_URGENCIA, ROTULO_CONTRATACAO,
   sugerirVerbasInternas, alternarVerbaInterna, ehVerbaInterna, definirDestinatarios, nomesDosAvisos,
@@ -962,7 +962,8 @@ function abaLancamentos(alvo, obra) {
         <td class="num">${numero(l.valor)}</td>
         <td>${l.aplicacoes.length ? l.aplicacoes.map((a) => `${esc(a.codigo)}${l.aplicacoes.length > 1 ? ` <span class="mudo">(${numero(a.valor)})</span>` : ''}`).join(', ') : pill('acima-meta', 'para apropriar')}</td>
         <td class="mudo">${l.apropriadoPor ? `${esc(l.apropriadoPor)} · ${dataBR(l.apropriadoEm)}${l.apropriacaoRapida ? ' · ⚡ rápida' : ''}` : (l.aplicacoes.length ? 'planilha' : '')}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhuma compra com esse filtro.</td></tr>'}</tbody>
-    </table></div>`;
+    </table></div>
+    ${obra.excluidas?.length ? `<details class="peq" id="verExcluidas" style="margin-top:12px"><summary>Compras excluídas (${obra.excluidas.length})</summary><ul>${[...obra.excluidas].reverse().map((x) => `<li>${esc(x.compra.fornecedor || 'sem fornecedor')} · ${brl(x.compra.valor)}${x.compra.documento ? ` · ${esc(x.compra.documento)}` : ''}: ${esc(x.motivo)} <span class="mudo">(${esc(x.por)}, ${dataBR(x.em)})</span></li>`).join('')}</ul></details>` : ''}`;
   ligarBusca('buscaL', (v) => { estado.buscaLanc = v; abaLancamentos(alvo, obra); });
   alvo.querySelectorAll('tr[data-lanc]').forEach((tr) => tr.addEventListener('click', () => gavetaApropriar(obra.id, tr.dataset.lanc)));
   ligarSeg(alvo, 'filtroDoc', (v) => { estado.filtroDoc = v; abaLancamentos(alvo, obra); });
@@ -1128,6 +1129,8 @@ function gavetaApropriar(obraId, lancId) {
       <div id="fecha"></div>
       <div class="campo"><label for="quem">Quem está apropriando</label><input type="text" id="quem" value="${esc(store.usuario())}" placeholder="Seu nome"></div>
       <div id="erroAprop"></div>
+      ${l.origem === 'app' ? `<details class="peq" id="excl"><summary>Lançou errado ou repetido?</summary><p class="mudo">A compra sai das contas da obra. Fica guardado quem excluiu, quando e por quê.</p>
+        <div class="linha-doc"><input type="text" id="exclMotivo" maxlength="200" placeholder="Motivo: valor errado, lançada duas vezes…"><button class="btn" id="exclCompra">Excluir compra</button></div><span id="exclErro"></span></details>` : ''}
     </div>
     <div class="pe linha-acoes"><button class="btn" id="cancelaAp">Cancelar</button><button class="btn btn-pri" id="gravaAp">Gravar apropriação</button></div>`);
 
@@ -1136,6 +1139,15 @@ function gavetaApropriar(obraId, lancId) {
   g.querySelector('#cancelaAp').onclick = fecharGaveta;
   g.querySelector('#selDoc').onchange = (e) => { g.querySelector('#numNF').style.display = e.target.value === 'nf' ? '' : 'none'; };
   g.querySelector('#abreFin')?.addEventListener('click', () => gavetaFinanceiro(obraId, l.id, ctxGaveta));
+  g.querySelector('#exclCompra')?.addEventListener('click', () => {
+    const quem = g.querySelector('#quem').value.trim();
+    try {
+      const nova = excluirCompra(store.obter(obraId), l.id, g.querySelector('#exclMotivo').value, quem);
+      if (!confirm(`Excluir a compra de ${l.fornecedor || 'fornecedor não informado'}, ${brl(l.valor)}?`)) return;
+      store.definirUsuario(quem);
+      if (gravar(nova)) { fecharGaveta(); render(); }
+    } catch (e) { g.querySelector('#exclErro').innerHTML = `<span class="neg">${esc(e.message)}</span>`; }
+  });
   g.querySelector('#salvaDoc').onclick = () => {
     const quem = lerQuem(g.querySelector('#quem'), g.querySelector('#msgDoc'), 'Preencha "Quem está apropriando" abaixo.');
     let nova;
