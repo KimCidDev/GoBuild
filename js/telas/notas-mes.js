@@ -22,7 +22,7 @@ export function blocoFechamento(comSit) {
     <details class="card" data-det="resposta" ${abertos.resposta ? 'open' : ''}><summary><strong>Resposta final à SEFAZ</strong>${prontas ? ` ${pill('perto', `${prontas} para enviar`)}` : ''}</summary>
       <div class="sugere"><span><strong>Só use depois do OK do contador.</strong> É um registro fiscal em nome da Go!. Sem resposta em 90 dias, a compra vale como confirmada.</span></div>
       <p class="peq">${abertas.length ? `${abertas.length} nota(s) de produto sem resposta${prazo != null ? `; a mais antiga ainda no prazo tem ${prazo} dia(s)` : ''}.` : 'Nenhuma nota de produto sem resposta.'} Para contestar uma nota, abra a nota na lista.</p>
-      <div class="linha-doc"><input type="text" id="quemResp" value="${esc(store.usuario())}" placeholder="Quem está respondendo" style="width:180px"><button class="btn" id="confLigadas" ${ligadas ? '' : 'disabled'}>Confirmar as ${ligadas} já ligadas a uma compra</button></div>
+      <div class="linha-doc"><input type="text" id="quemResp" value="${esc(store.usuario())}" placeholder="Quem está respondendo" style="width:180px"><button class="btn" id="confLigadas" ${ligadas ? '' : 'disabled'}>${ligadas === 1 ? 'Confirmar a nota já ligada a uma compra' : `Confirmar as ${ligadas} já ligadas a uma compra`}</button></div>
       <div class="linha-doc"><button class="btn btn-pri" id="baixaResp" ${prontas ? '' : 'disabled'}>⬇ Baixar respostas (${prontas})</button><span class="peq mudo">Depois, no computador do certificado: dois cliques em “Enviar respostas”.</span></div><span class="peq" id="msgResp"></span></details></div>`;
 }
 
