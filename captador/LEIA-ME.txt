@@ -24,6 +24,13 @@ de que a empresa sabe que a nota existe. Ela nao aceita nem confirma a compra, m
 fiscal: so ligue depois do OK da Mariana e do contador. Para ligar, abra o Prompt nesta pasta e rode:
     "Captar notas.cmd" -DarCiencia
 
+PRAZOS (Ajuste SINIEF 07/2005, mudou em 1/6/2026)
+- Ciencia: ate 10 dias depois da autorizacao da nota.
+- Quem registra a ciencia fica obrigado a dar a resposta final em ate 90 dias:
+  confirmacao, desconhecimento ou operacao nao realizada. Antes eram 180 dias.
+- Sem resposta em 90 dias, a operacao passa a valer como confirmada.
+- Este programa AINDA NAO envia a resposta final. Combine com o contador quem envia e por onde.
+
 ANTES DE CANCELAR O CONTA AZUL
 - Baixe do Conta Azul os XMLs antigos: a SEFAZ so entrega os ultimos 90 dias.
 - Nao deixe os dois buscando ao mesmo tempo: dividem o mesmo limite e a SEFAZ bloqueia por 1 hora.

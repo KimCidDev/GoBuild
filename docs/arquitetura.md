@@ -17,7 +17,7 @@ Visão técnica do sistema de gestão de obras. Sem dados de cliente: valores e 
 | 1 (atual) | Importação da planilha, conferência de totais, metas × realizado, apropriação de notas, flags de documento, avisos configuráveis, verbas internas | Página estática (GitHub Pages); dados só no navegador |
 | 1.8 (v0.8) | Notas por XML com aprovação, captador da SEFAZ (Windows, em teste), curva S, recado de saldo para a obra, cópia de segurança e obra de treino | Igual, mais um script num computador da empresa |
 | 1.x | Importador para o modelo novo de planilha (material e mão de obra em grupos), classe padrão por item, três abas de painel | Igual |
-| 2a | Servidor, banco de dados, login e papéis; envio real de avisos | Servidor |
+| 2a | Servidor, banco de dados, login e papéis; envio real de avisos. **Preparado e desligado:** ver [banco-proxima-fase.md](banco-proxima-fase.md) | Servidor |
 | 2b | Conciliação automática com o financeiro (planilha no Drive ou API do sistema financeiro) | Servidor |
 | 2c | Captura de compras pelo WhatsApp (API oficial), leitura de NF por IA, recebimento na obra | Servidor |
 | 3 | Contratos e medição de mão de obra, previsto × executado no cronograma, relatórios com IA, estoque | Servidor |
