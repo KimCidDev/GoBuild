@@ -11,6 +11,7 @@ import { sugerirAplicacoes, sugerirPorHistorico } from './domain/sugestoes.js';
 import { fornecedoresGerais } from './domain/cadastros.js';
 import { viewCapa, viewObras, viewOrcamentos, viewClientes, viewFornecedores } from './telas/capa.js';
 import { modBoletos, gavetaFinanceiro, contarFila } from './telas/financeiro.js';
+import { nuvemLigada, prepararNuvem } from './nuvem/entrada.js';
 import { viewNotas } from './telas/notas.js';
 import { viewCopia, baixarObra } from './telas/copia.js';
 import { viewCaptador } from './telas/captador.js';
@@ -27,7 +28,7 @@ import { semAcento } from './domain/texto.js';
 import { ligarOrdenacao } from './ui/ordenar.js';
 import { esc, cls, lista, pct, dataBR, dataCurta, ROTULO_STATUS, pill, natPill, seg, ligarSeg, ligarBusca, barra, baixarCSV, LEGENDA_FAIXAS } from './ui/html.js';
 
-const VERSAO = 'v0.8 · fase 1';
+const VERSAO = nuvemLigada() ? 'v0.9' : 'v0.9 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -65,10 +66,22 @@ function lerQuem(input, ondeAvisar, texto = 'Preencha quem está atualizando.') 
 
 // ---------- rotas ----------
 
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => { if (aberto) render(); });
 // Primeiro desenho só depois que o módulo inteiro carregou (menus e constantes definidos mais abaixo).
-queueMicrotask(render);
+// Com o banco da Go! ligado, só depois de a pessoa entrar.
+let aberto = false, telaVelha = false;
+const abrir = () => { aberto = true; render(); };
+queueMicrotask(() => { if (nuvemLigada()) prepararNuvem({ app, aoEntrar: abrir, aoFechar: () => { aberto = false; fecharGaveta(); }, aoMudar: atualizarTela, ctxGaveta }); else abrir(); });
 ligarOrdenacao();
+
+// Chegou mudança de outra pessoa: redesenha, mas nunca por cima de quem está digitando ou com uma janela aberta.
+function atualizarTela() {
+  if (!aberto) return;
+  const digitando = app.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+  telaVelha = !!document.getElementById('gaveta') || digitando;
+  if (!telaVelha) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+}
+setInterval(() => { if (telaVelha) atualizarTela(); }, 1000);
 
 function render() {
   try { desenhar(); } catch (e) {
@@ -484,7 +497,7 @@ function modConfig(alvo, obra, ps) {
   alvo.innerHTML = `
     <div class="grade-2">
       <div class="card"><h2>Avisos</h2><p>Quem é avisado quando um item passa da meta: <strong>${esc(lista(nomesDosAvisos(obra)))}</strong>.</p>
-        <p class="mudo peq">Os e-mails ficam só neste navegador. O envio de verdade começa com o servidor (fase 2).</p><button class="btn" id="btnAvisos">Editar lista</button></div>
+        <p class="mudo peq">${store.identidade() ? 'Os e-mails só são vistos pela equipe.' : 'Os e-mails ficam só neste navegador.'} O envio de verdade começa com o servidor (fase 2).</p><button class="btn" id="btnAvisos">Editar lista</button></div>
       <div class="card"><h2>Regras desta obra</h2><dl class="dl">
         <dt>Meta</dt><dd>custo −${pct(obra.metaPct)} (da planilha)</dd>
         <dt>Faixas</dt><dd>dentro &lt; ${pct(REGRAS.pertoDoLimite)} da meta ≤ perto ≤ meta &lt; bateu ≤ meta + ${pct(REGRAS.toleranciaMeta)} &lt; meta estourada ≤ custo &lt; prejuízo</dd>
@@ -495,10 +508,10 @@ function modConfig(alvo, obra, ps) {
     </div>
     <div class="card"><h2>CNPJ da Go! (pagador dos boletos)</h2>
       <div class="linha-doc"><input type="text" id="cnpjEmpresa" value="${esc(store.empresa().cnpj || '')}" placeholder="00.000.000/0000-00" style="width:220px"><button class="btn" id="salvaEmpresa">Salvar</button><span class="peq" id="msgEmpresa"></span></div>
-      <p class="mudo peq">Usado para conferir o pagador de cada boleto. Vale para todas as obras e fica só neste navegador.</p></div>
+      <p class="mudo peq">Usado para conferir o pagador de cada boleto. Vale para todas as obras${store.identidade() ? '' : ' e fica só neste navegador'}.</p></div>
     ${blocoVerbasInternas(obra, ps) || '<div class="card mudo">Nenhum item marcado como verba interna.</div>'}
     <div class="card linha-acoes" style="justify-content:space-between"><span class="mudo peq">Origem: ${esc(obra.origem?.arquivo || '')}, importada ${dataBR(obra.criadaEm)}</span>
-      <span><button class="btn" id="baixaObra">⬇ Baixar cópia</button> <button class="btn btn-txt btn-perigo" id="excluir">Excluir obra deste navegador</button></span></div>`;
+      <span><button class="btn" id="baixaObra">⬇ Baixar cópia</button> <button class="btn btn-txt btn-perigo" id="excluir">Excluir obra${store.identidade() && !obra.treino ? '' : ' deste navegador'}</button></span></div>`;
   document.getElementById('btnAvisos').onclick = () => gavetaAvisos(obra.id);
   document.getElementById('salvaEmpresa').onclick = () => {
     const v = document.getElementById('cnpjEmpresa').value;
@@ -509,7 +522,7 @@ function modConfig(alvo, obra, ps) {
   ligarVerbasInternas(alvo, obra.id);
   document.getElementById('baixaObra').onclick = () => baixarObra(store.obter(obra.id));
   document.getElementById('excluir').onclick = () => {
-    if (!confirm(`Excluir "${obra.nome}" deste navegador? As apropriações feitas aqui se perdem. O Excel não é afetado.`)) return;
+    if (!confirm(store.identidade() && !obra.treino ? `Excluir "${obra.nome}" para TODA a equipe? As compras e o avanço saem do sistema. O Excel não é afetado.` : `Excluir "${obra.nome}" deste navegador? As apropriações feitas aqui se perdem. O Excel não é afetado.`)) return;
     try { store.excluir(obra.id); ir('#/'); } catch (e) { alert(e.message); }
   };
 }
@@ -992,7 +1005,7 @@ function gavetaAvisos(obraId) {
     <header><div><div class="mudo peq">${esc(obra.nome)}</div><h2>Quem recebe os avisos</h2>
       <div class="mudo peq">Quando um item passa da meta (pedido CV ou compra CA já feita).</div></div><button class="fechar" aria-label="Fechar">×</button></header>
     <div class="corpo">
-      <p class="mudo peq">Começa com Marcelo e Mariana (os mais importantes no processo, segundo o Pietro), Pietro e Anderson. Preencha os e-mails da empresa; eles ficam só neste navegador. Dá para incluir mais pessoas. <strong>Nesta fase os avisos ainda não são enviados</strong>: o envio por e-mail e WhatsApp entra com o servidor, na fase 2. A lista já fica pronta.</p>
+      <p class="mudo peq">Começa com Marcelo e Mariana (os mais importantes no processo, segundo o Pietro), Pietro e Anderson. Preencha os e-mails da empresa${store.identidade() ? '' : '; eles ficam só neste navegador'}. Dá para incluir mais pessoas. <strong>Nesta fase os avisos ainda não são enviados</strong>: o envio por e-mail e WhatsApp entra com o servidor, na fase 2. A lista já fica pronta.</p>
       <div id="dests"></div>
       <button class="btn-txt" id="maisDest">+ incluir pessoa</button>
       <div id="erroDest"></div>
@@ -1084,7 +1097,7 @@ function gavetaApropriar(obraId, lancId) {
     if (!quem) erros.push('Informe quem está apropriando.');
     if (erros.length) { g.querySelector('#erroAprop').innerHTML = `<div class="erros">${erros.map(esc).join('<br>')}</div>`; return; }
     store.definirUsuario(quem);
-    if (gravar(apropriar(obra, l.id, apl, quem))) render();
+    if (gravar(apropriar(obra, l.id, apl, quem))) render(); // a obra lida ao abrir: se alguém mexeu nesta nota, o store avisa
   };
   rateio.desenhar();
 }

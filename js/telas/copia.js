@@ -17,9 +17,9 @@ const SITUACAO = {
 };
 
 export function viewCopia({ app, ir }) {
-  const obras = store.listar();
+  const obras = store.listar(), equipe = !!store.identidade();
   app.innerHTML = `<div class="mudo peq"><a href="#/">Início</a> › Cópia e treino</div><h1>Cópia de segurança e treino</h1>
-    <p class="mudo">Nesta fase os dados ficam só neste navegador. Baixe uma cópia no fim do dia: ela também leva a obra para outro computador.</p>
+    <p class="mudo">${equipe ? 'Os dados da equipe ficam no banco da Go! e aparecem para todos. A cópia é uma garantia a mais: baixe uma por semana.' : 'Nesta fase os dados ficam só neste navegador. Baixe uma cópia no fim do dia: ela também leva a obra para outro computador.'}</p>
     <div class="grade-2">
       <div class="card"><h2>Guardar uma cópia</h2>
         <button class="btn btn-pri" id="baixaTudo" ${obras.length ? '' : 'disabled'}>⬇ Baixar cópia de tudo</button>
@@ -28,10 +28,10 @@ export function viewCopia({ app, ir }) {
       <div class="card"><h2>Trazer uma cópia</h2>
         <label class="solta solta-menor"><strong>Escolher o arquivo da cópia</strong><span class="mudo">GoBuild_….json</span><input type="file" id="arqCopia" accept=".json,application/json" hidden></label>
         <div id="msgCopia"></div>
-        <p class="mudo peq"><strong>Regra de ouro:</strong> só um computador lança por vez. Se dois lançarem na mesma obra, uma cópia apaga o que a outra fez.</p></div>
+        <p class="mudo peq">${equipe ? 'Obra que já é da equipe não é substituída por uma cópia.' : '<strong>Regra de ouro:</strong> só um computador lança por vez. Se dois lançarem na mesma obra, uma cópia apaga o que a outra fez.'}</p></div>
     </div>
     <div class="card"><h2>Obra de treino</h2>
-      <p class="mudo">Uma cópia separada para praticar sem medo. Aparece com TREINO no nome e pode ser excluída depois em Avisos e regras.</p>
+      <p class="mudo">Uma cópia separada, só neste computador, para praticar sem medo. Aparece com TREINO no nome e pode ser excluída depois em Avisos e regras.</p>
       ${obras.filter((o) => !o.treino).length ? `<div class="linha-doc"><select id="trObra">${obras.filter((o) => !o.treino).map((o) => `<option value="${esc(o.id)}">${esc(o.nome)}</option>`).join('')}</select>
         <button class="btn" id="trCom">Criar com as compras</button><button class="btn" id="trSem">Criar em branco (obra começando)</button><span class="peq" id="trMsg"></span></div>` : '<p class="mudo peq">Importe uma obra primeiro.</p>'}</div>`;
 

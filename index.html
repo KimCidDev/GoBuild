@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Go! Build · Gestão de Obras</title>
   <meta name="robots" content="noindex">
-  <!-- Segurança: só roda script deste site e do leitor de Excel; nada é enviado para fora (connect-src 'none'). -->
+  <!-- Segurança: só roda script deste site e do leitor de Excel. A página só conversa com o endereço em connect-src: nenhum ('none') ou o banco da Go!. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="assets/logo-gobuild.png">
@@ -25,7 +25,7 @@
     </div>
   </header>
   <main id="app"></main>
-  <div class="rodape">Fase 1 · os dados ficam só neste navegador · <span id="versao"></span></div>
+  <div class="rodape"><span id="versaoTexto">Os dados ficam só neste navegador</span> · <span id="versao"></span></div>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

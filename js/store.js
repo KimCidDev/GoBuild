@@ -1,7 +1,8 @@
-// Armazenamento local (fase 1). Os dados da obra ficam só no navegador de quem importou.
-// Na fase 2 isto vira o backend compartilhado; a interface deste módulo foi pensada para isso.
+// O que as telas usam para ler e gravar. Tudo é gravado na hora neste navegador; com o banco da Go!
+// ligado (js/nuvem), quem ouve as gravações manda cada mudança para o servidor.
 
 import { normalizarObra } from './domain/obra.js';
+import { reaplicar } from './nuvem/registros.js';
 
 const CHAVE = 'gobuild:obras:v1';
 const CHAVE_USUARIO = 'gobuild:usuario';
@@ -56,33 +57,69 @@ function gravarLista(k, v) {
 const lerSimples = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch { return padrao; } };
 const gravarSimples = (k, v) => { try { localStorage.setItem(k, v); } catch { /* preferência: não é crítico */ } };
 
+// Cada gravação ganha uma revisão. As últimas obras lidas ficam na memória para saber, ao salvar,
+// se a pessoa partiu de uma versão antiga (ver reaplicar).
+let ouvinte = null, identidade = null;
+const lidas = new Map();
+const novaRev = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+function lembrar(o) {
+  if (o.rev) { lidas.delete(o.rev); lidas.set(o.rev, o); if (lidas.size > 60) lidas.delete(lidas.keys().next().value); }
+  return o;
+}
+function gravarGlobal(k, qual, v) { const antes = lerLista(k); gravarLista(k, v); ouvinte?.globalMudou(qual, antes, v); }
+
 export const store = {
-  listar: () => ler().map(normalizarObra),
-  obter: (id) => { const o = ler().find((x) => x.id === id); return o ? normalizarObra(o) : null; },
+  listar: () => ler().map((o) => lembrar(normalizarObra(o))),
+  obter: (id) => { const o = ler().find((x) => x.id === id); return o ? lembrar(normalizarObra(o)) : null; },
   // salvar e excluir lançam erro se não conseguirem gravar: a tela avisa em vez de fingir que gravou.
   // alteradaEm permite saber qual cópia é a mais nova ao passar a obra para outro computador.
   salvar(obra) {
-    gravar([...ler().filter((o) => o.id !== obra.id), { ...obra, alteradaEm: new Date().toISOString(), alteradaPor: lerSimples(CHAVE_USUARIO, '') }]);
+    const todas = ler();
+    const guardada = todas.find((o) => o.id === obra.id);
+    const antes = guardada ? normalizarObra(guardada) : null;
+    const partiuDe = obra.rev && antes && antes.rev !== obra.rev ? lidas.get(obra.rev) : null;
+    const nova = { ...(partiuDe ? reaplicar(partiuDe, obra, antes) : obra), rev: novaRev(), alteradaEm: new Date().toISOString(), alteradaPor: store.usuario() };
+    gravar(antes ? todas.map((o) => (o.id === obra.id ? nova : o)) : [...todas, nova]);
+    ouvinte?.obraMudou(antes, nova);
   },
   // Traz de uma cópia: mantém a data de alteração original.
   restaurar(obras) {
+    if (ouvinte && obras.some((o) => ouvinte.compartilhada(o.id))) throw new Error('Esta obra já é compartilhada com a equipe: a versão do servidor é a que vale. Traga a cópia num navegador sem login.');
     gravar([...ler().filter((o) => !obras.some((x) => x.id === o.id)), ...obras]);
   },
   excluir(id) {
+    const antes = ler().find((o) => o.id === id);
     gravar(ler().filter((o) => o.id !== id));
+    if (antes) ouvinte?.obraMudou(normalizarObra(antes), null);
   },
   // Depois do backup feito em ler(): libera o navegador para importar de novo.
   recomecar() { try { localStorage.removeItem(CHAVE); } catch { /* ignora */ } memoria = null; },
   clientes: () => lerLista(CHAVE_CLIENTES),
-  gravarClientes: (v) => gravarLista(CHAVE_CLIENTES, v),
+  gravarClientes: (v) => gravarGlobal(CHAVE_CLIENTES, 'clientes', v),
   fornecedores: () => lerLista(CHAVE_FORNECEDORES),
-  gravarFornecedores: (v) => gravarLista(CHAVE_FORNECEDORES, v),
+  gravarFornecedores: (v) => gravarGlobal(CHAVE_FORNECEDORES, 'fornecedores', v),
   notas: () => lerLista(CHAVE_NOTAS),
-  gravarNotas: (v) => gravarLista(CHAVE_NOTAS, v),
+  gravarNotas: (v) => gravarGlobal(CHAVE_NOTAS, 'notas', v),
   empresa: () => { try { return JSON.parse(localStorage.getItem(CHAVE_EMPRESA) || '{}') || {}; } catch { return {}; } },
-  definirEmpresa: (e) => gravarLista(CHAVE_EMPRESA, e),
-  usuario: () => lerSimples(CHAVE_USUARIO, ''),
-  definirUsuario: (nome) => gravarSimples(CHAVE_USUARIO, nome),
+  definirEmpresa: (e) => { const antes = store.empresa(); gravarLista(CHAVE_EMPRESA, e); ouvinte?.empresaMudou(antes, e); },
+  // Com login, o nome é o da pessoa que entrou e não dá para trocar.
+  usuario: () => identidade?.nome || lerSimples(CHAVE_USUARIO, ''),
+  definirUsuario: (nome) => { if (!identidade) gravarSimples(CHAVE_USUARIO, nome); },
   equipe: () => lerSimples(CHAVE_EQUIPE, 'diretoria'),
   definirEquipe: (e) => gravarSimples(CHAVE_EQUIPE, e),
+
+  // ---------- usado só pela sincronização (js/nuvem) ----------
+  ligar(o, pessoa) { ouvinte = o; identidade = pessoa; },
+  desligar() { ouvinte = null; identidade = null; },
+  identidade: () => identidade,
+  local: {
+    ler: () => ({ obras: ler().map(normalizarObra), clientes: lerLista(CHAVE_CLIENTES), fornecedores: lerLista(CHAVE_FORNECEDORES), notas: lerLista(CHAVE_NOTAS), empresa: store.empresa() }),
+    gravar(x) {
+      if (x.obras) { const eram = new Map(ler().map((o) => [o.id, o.alteradaEm])); gravar(x.obras.map((o) => (eram.has(o.id) && eram.get(o.id) === o.alteradaEm ? o : { ...o, rev: novaRev() }))); }
+      if (x.clientes) gravarLista(CHAVE_CLIENTES, x.clientes);
+      if (x.fornecedores) gravarLista(CHAVE_FORNECEDORES, x.fornecedores);
+      if (x.notas) gravarLista(CHAVE_NOTAS, x.notas);
+      if (x.empresa) gravarLista(CHAVE_EMPRESA, x.empresa);
+    },
+  },
 };

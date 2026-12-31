@@ -345,3 +345,20 @@ a.btn { text-decoration: none; display: inline-block; } a.btn-pri { color: #fff;
   .gaveta .pe { flex-wrap: wrap; }
 }
 table[data-tabela^="notas"] td:last-child { min-width: 250px; }
+
+/* v0.9 — entrada e sincronização */
+body.fora .topo { display: none; }
+.entrada { max-width: 380px; margin: 8vh auto 0; padding: 28px; display: flex; flex-direction: column; }
+.entrada img { height: 34px; align-self: flex-start; margin-bottom: 18px; }
+.entrada input, #cNova { border: 1px solid var(--linha); border-radius: 8px; padding: 10px 12px; font-size: 16px; width: 100%; }
+.entrada .btn { padding: 11px; margin-top: 4px; }
+.conta { border: 1px solid var(--linha); background: #fff; border-radius: 8px; padding: 4px 10px; cursor: pointer; text-align: left; line-height: 1.25; display: flex; flex-direction: column; }
+.conta span { font-size: 11px; color: var(--mudo); white-space: nowrap; } .conta.c-ok span { color: var(--ok); } .conta.c-sem-internet span { color: var(--perto); } .conta.c-erro span { color: var(--estouro); }
+#avisosNuvem { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: grid; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
+.aviso-nuvem { background: var(--navy); color: #fff; border-radius: 10px; padding: 12px 14px; display: flex; gap: 10px; box-shadow: 0 8px 24px rgba(30,31,65,.3); }
+.aviso-nuvem button { border: 0; background: none; color: #fff; font-size: 18px; cursor: pointer; align-self: flex-start; }
+input[readonly] { background: var(--linha-2); color: var(--mudo); }
+@media (max-width: 700px) { .conta span { display: none; } .conta.c-sem-internet span, .conta.c-erro span { display: block; } }
+@media (max-width: 700px) { #avisosNuvem { bottom: auto; top: 64px; } }
+body.fora .rodape { display: none; }
+@media (max-width: 700px) { .topo nav:has(.conta) a[href="#/fornecedores"] { display: none; } .topo nav { gap: 2px; } }

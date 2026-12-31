@@ -96,7 +96,7 @@ export function viewOrcamentos({ app, ir, importarArquivo }) {
       <span class="mudo">Arraste o arquivo .xlsx aqui ou clique para escolher</span>
       <input type="file" id="arquivo" accept=".xlsx,.xlsm,.xls" hidden>
     </label>
-    <div class="privado">🔒 <span>O arquivo é lido aqui mesmo, neste navegador. Nada é enviado para servidor nenhum nesta fase.</span></div>
+    <div class="privado">🔒 <span>${store.identidade() ? 'O arquivo Excel é lido aqui e não sai deste computador. O orçamento importado vai para o banco da Go!, só para a equipe.' : 'O arquivo é lido aqui mesmo, neste navegador. Nada é enviado para servidor nenhum nesta fase.'}</span></div>
     <div id="msg"></div>`;
   ligarLinhas(app, ir);
   const solta = document.getElementById('solta');

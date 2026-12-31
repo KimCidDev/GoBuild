@@ -91,7 +91,7 @@ export function viewNotas({ app, gaveta, ir, voltar }) {
         <td class="nw">${dataCurta(x.n.emissao)}</td><td>${esc(x.n.emitente.nome || x.n.emitente.fantasia)}<div class="mudo peq">${esc(fmtDoc(x.n.emitente.documento))}</div></td>
         <td class="nw">${TIPO_NOTA[x.n.modelo] || ''} ${esc(x.n.numero)}${x.n.completa ? '' : '<div class="mudo peq">só o resumo</div>'}</td><td class="num">${numero(x.n.valor)}</td><td>${sugestao(x)}</td></tr>`).join('')
         || `<tr><td colspan="6" class="vazio">${caixa.length ? 'Nada aqui.' : 'Nenhuma nota ainda. Traga os XMLs acima.'}</td></tr>`}</tbody></table></div>
-    <p class="mudo peq">Aqui fica só o resumo de cada nota, neste navegador. Guarde os XMLs originais na pasta da empresa: são eles que valem para o contador.</p>`;
+    <p class="mudo peq">Aqui fica só o resumo de cada nota${store.identidade() ? '' : ', neste navegador'}. Guarde os XMLs originais na pasta da empresa: são eles que valem para o contador.</p>`;
 
   const receber = async (arquivos) => {
     const xmls = arquivos.filter((f) => /\.xml$/i.test(f.name));
