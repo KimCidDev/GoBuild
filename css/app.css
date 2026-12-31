@@ -393,3 +393,5 @@ body.fora .rodape { display: none; }
 }
 
 .pasta-ok { background: var(--ok-bg); color: var(--ok); border-radius: 8px; padding: 8px 12px; }
+/* Descrição comprida quebra a linha em vez de empurrar a coluna Situação para fora da tela */
+table[data-tabela="metas"] td:nth-child(2) { overflow-wrap: anywhere; min-width: 150px; }
