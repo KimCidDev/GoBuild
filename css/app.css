@@ -375,3 +375,19 @@ table[data-tabela^="notas"] td:last-child { min-width: 250px; }
   .menu-lista > summary::-webkit-details-marker { display: none; }
   .conteudo { min-width: 0; }
 }
+
+/* Obra no celular (em desenvolvimento) */
+.campo-tela { max-width: 520px; margin: 0 auto; }
+.campo-tela input[type=search] { width: 100%; font-size: 17px; padding: 12px; margin: 10px 0 14px; }
+.campo-resumo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.campo-resumo span { text-align: center; padding: 8px 4px; border-radius: 8px; font-weight: 600; font-size: 14px; }
+.campo-resumo .c-passou { background: #fdeaea; color: #a32020; } .campo-resumo .c-acabando { background: var(--perto-bg); color: var(--perto); } .campo-resumo .c-livre { background: var(--ok-bg); color: var(--ok); }
+.campo-tela details { background: var(--card); border: 1px solid var(--linha); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+.campo-tela summary { padding: 14px; overflow-wrap: anywhere; font-weight: 600; cursor: pointer; }
+.campo-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--linha-2); border-left: 5px solid var(--ok); padding: 12px 14px; font: inherit; cursor: pointer; }
+.campo-item.c-passou { border-left-color: #c0392b; } .campo-item.c-acabando { border-left-color: #e0a100; }
+.campo-saldo { font-weight: 700; white-space: nowrap; } .campo-item.c-passou .campo-saldo { color: #a32020; }
+.campo-gasto, .campo-cor { font-size: 13px; color: var(--mudo); } .campo-cor { text-align: right; }
+.campo-form label { display: grid; gap: 4px; margin-bottom: 12px; font-weight: 600; } .campo-form label.lin { display: flex; font-weight: 400; align-items: center; }
+.campo-form input:not([type=checkbox]), .campo-form select { font-size: 17px; padding: 10px; width: 100%; }
+.campo-aviso { background: var(--fundo); border-radius: 8px; padding: 12px; white-space: pre-wrap; font: inherit; }

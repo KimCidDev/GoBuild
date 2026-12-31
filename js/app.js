@@ -21,6 +21,7 @@ import { modRelatorio } from './telas/relatorio.js';
 import { dataDaCompra } from './domain/curva-s.js';
 import { PAPEIS, vePrecoDeVenda, tarefasDeHoje, faltaContratar } from './domain/hoje.js';
 import { vinculosPorChave, situacaoDaNota } from './domain/notas.js';
+import { viewCampo } from './telas/campo.js';
 import { modCronogramaBN } from './telas/cronograma.js';
 import { previaRapida, apropriarRapido } from './domain/rapida.js';
 import { cnpjValido, normalizarDocumento } from './domain/financeiro.js';
@@ -31,7 +32,7 @@ import { semAcento, norm } from './domain/texto.js';
 import { ligarOrdenacao } from './ui/ordenar.js';
 import { esc, cls, lista, pct, dataBR, dataCurta, ROTULO_STATUS, pill, natPill, seg, ligarSeg, ligarBusca, barra, baixarCSV, LEGENDA_FAIXAS } from './ui/html.js';
 
-const VERSAO = 'v0.8.2 · fase 1';
+const VERSAO = 'próximas fases · em desenvolvimento';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -92,6 +93,7 @@ function desenhar() {
   const partes = location.hash.replace(/^#\/?/, '').split('/');
   if (partes[0] === 'conferencia') return estado.importacao ? viewConferencia() : ir('#/');
   if (partes[0] === 'obra' && partes[1]) return viewObra(decodeURIComponent(partes[1]), partes[2] || 'visao');
+  if (partes[0] === 'campo' && partes[1]) return viewCampo({ app, id: decodeURIComponent(partes[1]), gaveta: ctxGaveta });
   const ctx = { app, ir, importarArquivo, gaveta: ctxGaveta, atualizando: store.obter(estado.atualizar)?.nome, cancelarAtualizar: () => { estado.atualizar = null; render(); } };
   const telas = { obras: viewObras, orcamentos: viewOrcamentos, clientes: viewClientes, fornecedores: viewFornecedores, notas: viewNotas, copia: viewCopia, captador: viewCaptador };
   return (telas[partes[0]] || viewCapa)(ctx);
