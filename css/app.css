@@ -392,3 +392,5 @@ table[data-tabela^="notas"] td:last-child { min-width: 250px; }
 .campo-form input:not([type=checkbox]), .campo-form select { font-size: 17px; padding: 10px; width: 100%; }
 .campo-aviso { background: var(--fundo); border-radius: 8px; padding: 12px; white-space: pre-wrap; font: inherit; }
 .pasta-ok { background: var(--ok-bg); color: var(--ok); border-radius: 8px; padding: 8px 12px; }
+/* Descrição comprida quebra a linha em vez de empurrar a coluna Situação para fora da tela */
+table[data-tabela="metas"] td:nth-child(2) { overflow-wrap: anywhere; min-width: 150px; }
