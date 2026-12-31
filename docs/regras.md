@@ -122,7 +122,8 @@ Pesquisa feita antes de implementar (blogs do Sienge e do Obra Prima, ajuda do V
 - NF-e: `NFeDistribuicaoDFe` (NT 2014.002), por NSU, com 1 hora de espera quando não há nota nova. NFS-e: Ambiente de Dados Nacional.
 - Usa o certificado do repositório do Windows. Não pede, não lê e não guarda senha.
 - Ciência da Operação desligada por padrão (`-DarCiencia`): é registro fiscal e depende do OK do financeiro e do contador.
-- **Prazos** (Ajuste SINIEF 07/2005, cláusula 15ª-C, com a redação do Ajuste 14/2026, desde 1/6/2026): ciência em até 10 dias; resposta final em até 90 dias da autorização (eram 180). Quem registra a ciência fica obrigado à resposta final; sem resposta, a operação vale como confirmada. **O captador ainda não envia a resposta final** (210200, 210220, 210240): falta definir com o contador quem envia.
+- **Prazos** (Ajuste SINIEF 07/2005, cláusula 15ª-C, com a redação do Ajuste 14/2026, desde 1/6/2026): ciência em até 10 dias; resposta final em até 90 dias da autorização (eram 180). Quem registra a ciência fica obrigado à resposta final; sem resposta, a operação vale como confirmada. A resposta final (210200, 210220, 210240) é decidida nas Notas fiscais e vai num arquivo para o captador (`Enviar respostas.cmd`), que só envia com confirmação digitada. O comprovante volta na pasta e o sistema marca a nota como registrada.
+- **Pasta por mês de emissão** (`XML/AAAA-MM`), tirada da chave da nota. Com a lista do mês (CSV), é o pacote do contador.
 - Testado com simulador (`tests/apoio/simulador-sefaz.mjs`): certificado de cliente, lotes, 137/138/656, ciência com assinatura conferida por outra ferramenta. **Não testado na SEFAZ real.** O formato da NFS-e vem de documentação pública e precisa ser confirmado no primeiro uso.
 
 ## Cópia, treino e recado (v0.8)
@@ -142,3 +143,22 @@ A planilha de orçamento é a base. O sistema lê e **nunca escreve nela**.
 - Continuam: escopo, cronograma, avanço, previsto fixado, pagamentos, verbas internas e a % da meta da obra (a da planilha aparece ao lado).
 - Aba NOTAS: só entram as notas que ainda não estão na obra. As que parecem já lançadas no sistema vêm desmarcadas. Nota que sumiu da planilha continua na obra, com aviso.
 - Antes de trocar, o sistema baixa uma cópia da obra. A lista de versões fica em Avisos e regras.
+
+## Quem vê o quê (v0.8.2)
+
+Resumo de 14/12: visão ampla para Pietro, Anderson, Mariana e Marcelo; Ana e equipe com acesso limitado. Conversa de 19/12: a Ana é a ponte entre a obra e o escritório.
+
+| Papel | Vê | "Para hoje" |
+| --- | --- | --- |
+| Diretoria | Tudo | Itens em prejuízo, meta estourada, itens importantes sem contrato, prazo e custo |
+| Compras e obra | Painel, meta, curva ABC, medições, apropriações, previsto × realizado. **Sem preço de venda e sem BDI** | Compras sem item, saldo para mandar à obra, avanço da semana, cópia de segurança |
+| Engenharia | Orçamento, cadastro, escopo, cronograma, meta, curva ABC, documentos, previsto × realizado | Itens A e B sem contrato, previsto da curva S, compras sem documento |
+| Financeiro | Orçamento, documentos, notas fiscais, contas a pagar, previsto × realizado | Notas para ligar, contas vencidas e da semana, boletos |
+
+**Não é bloqueio de acesso:** sem login, qualquer pessoa troca a visão no próprio computador. O bloqueio de verdade vem com o banco de dados.
+
+## Curva ABC: o que falta contratar (v0.8.2)
+
+- Classe pelo custo do item: A até 80%, B até 95%, C o resto.
+- Cada item mostra a data de entrada, a contratação e o fornecedor, que vêm do Escopo.
+- **Falta contratar:** itens A e B sem contrato e sem compra, do prazo mais próximo ao mais distante.

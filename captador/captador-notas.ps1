@@ -10,6 +10,8 @@
   Uso normal: dois cliques em "Captar notas.cmd".
   Opções:  -DarCiencia   registra a Ciência da Operação, para a SEFAZ liberar o XML completo
                          (só usar depois do OK da Mariana e do contador)
+           -Responder    envia à SEFAZ as respostas finais escolhidas no sistema (arquivo respostas-notas.csv)
+                         (só depois do OK do contador; pede confirmação antes de enviar)
            -SemServicos  não consulta NFS-e
            -Ambiente Homologacao   ambiente de testes da SEFAZ
 #>
@@ -18,6 +20,7 @@ param(
   [string]$Pasta,
   [ValidateSet('Producao', 'Homologacao')][string]$Ambiente = 'Producao',
   [switch]$DarCiencia,
+  [switch]$Responder,
   [switch]$SemServicos,
   [string]$Simulador,          # só para os testes automatizados
   [int]$MaxLotes = 60
@@ -38,9 +41,9 @@ $tpAmb = if ($Ambiente -eq 'Producao') { '1' } else { '2' }
 New-Item -ItemType Directory -Force -Path $Pasta | Out-Null
 $arqEstado = Join-Path $Pasta "estado-$Ambiente.json"
 $arqLog = Join-Path $Pasta 'captador-log.txt'
-$pastaXml = Join-Path (Join-Path $Pasta 'XML') (Get-Date -Format 'yyyy-MM')
+$pastaXml = Join-Path $Pasta 'XML'          # dentro dela, uma pasta por mês de emissão da nota
 New-Item -ItemType Directory -Force -Path $pastaXml | Out-Null
-$conta = @{ completas = 0; resumos = 0; eventos = 0; servicos = 0; ciencias = 0 }
+$conta = @{ completas = 0; resumos = 0; eventos = 0; servicos = 0; ciencias = 0; respostas = 0 }
 
 function Dizer([string]$texto, [string]$cor = 'Gray') {
   Write-Host $texto -ForegroundColor $cor
@@ -48,7 +51,7 @@ function Dizer([string]$texto, [string]$cor = 'Gray') {
 }
 
 # ---------- estado: até onde já buscamos ----------
-$estado = @{ cnpj = ''; nfeNSU = 0; nfeProxima = ''; nfseNSU = 0; nfseProxima = ''; pendentes = @(); ciencias = @() }
+$estado = @{ cnpj = ''; nfeNSU = 0; nfeProxima = ''; nfseNSU = 0; nfseProxima = ''; pendentes = @(); ciencias = @(); respostas = @() }
 if (Test-Path $arqEstado) {
   $lido = Get-Content $arqEstado -Raw -Encoding UTF8 | ConvertFrom-Json
   foreach ($k in @($estado.Keys)) { if ($null -ne $lido.$k) { $estado[$k] = $lido.$k } }
@@ -135,10 +138,16 @@ function Descompactar([string]$b64) {
   return , $sai.ToArray()
 }
 # Grava os bytes exatamente como vieram: mexer no XML quebraria a assinatura da nota.
-function Gravar-Xml([byte[]]$bytes, [string]$nome) {
+function Gravar-Xml([byte[]]$bytes, [string]$nome, [string]$mes) {
   $limpo = $nome -replace '[^0-9A-Za-z_-]', ''
-  [IO.File]::WriteAllBytes((Join-Path $pastaXml "$limpo.xml"), $bytes)
+  if ($mes -notmatch '^20\d\d-(0[1-9]|1[0-2])$') { $mes = Get-Date -Format 'yyyy-MM' }
+  $destino = Join-Path $pastaXml $mes
+  New-Item -ItemType Directory -Force -Path $destino | Out-Null
+  [IO.File]::WriteAllBytes((Join-Path $destino "$limpo.xml"), $bytes)
 }
+# Mês de emissão: está na própria chave da NF-e (posições 3 a 6 = AAMM). Na NFS-e, vem do documento.
+function Mes-DaChave([string]$ch) { if ($ch -match '^\d\d(\d\d)(\d\d)[0-9A-Z]{38}$') { return "20$($Matches[1])-$($Matches[2])" } return '' }
+function Mes-DoDocumento($doc) { foreach ($c in 'dhEmi', 'dhProc', 'DataEmissao') { if ((Valor $doc $c) -match '^(\d{4}-\d{2})') { return $Matches[1] } } return '' }
 function Abrir-Xml([byte[]]$bytes) { $x = New-Object Xml.XmlDocument; $x.XmlResolver = $null; $m = New-Object IO.MemoryStream(, $bytes); $x.Load($m); return $x }
 
 # ---------- NF-e ----------
@@ -158,12 +167,12 @@ function Buscar-NFe {
     if ($cStat -ne '138') { throw "A SEFAZ recusou a consulta: $cStat - $motivo" }
     foreach ($d in $x.SelectNodes("//*[local-name()='docZip']")) {
       $bytes = Descompactar $d.InnerText; $doc = Abrir-Xml $bytes; $tipo = $d.GetAttribute('schema'); $n = $d.GetAttribute('NSU')
-      if ($tipo -like 'procNFe*') { $ch = Valor $doc 'chNFe'; Gravar-Xml $bytes "NFe_$ch"; $conta.completas++; $estado.pendentes = @(@($estado.pendentes) | Where-Object { $_ -and $_ -ne $ch }) }
+      if ($tipo -like 'procNFe*') { $ch = Valor $doc 'chNFe'; Gravar-Xml $bytes "NFe_$ch" (Mes-DaChave $ch); $conta.completas++; $estado.pendentes = @(@($estado.pendentes) | Where-Object { $_ -and $_ -ne $ch }) }
       elseif ($tipo -like 'resNFe*') {
-        $ch = Valor $doc 'chNFe'; Gravar-Xml $bytes "Resumo_$ch"; $conta.resumos++
+        $ch = Valor $doc 'chNFe'; Gravar-Xml $bytes "Resumo_$ch" (Mes-DaChave $ch); $conta.resumos++
         if ((Valor $doc 'cSitNFe') -eq '1' -and $ch -match '^[0-9A-Z]{44}$' -and @($estado.ciencias) -notcontains $ch -and @($estado.pendentes) -notcontains $ch) { $estado.pendentes = @(@($estado.pendentes) | Where-Object { $_ }) + $ch }
       }
-      else { Gravar-Xml $bytes "Evento_$(Valor $doc 'chNFe')_$(Valor $doc 'tpEvento')_$n"; $conta.eventos++ }
+      else { Gravar-Xml $bytes "Evento_$(Valor $doc 'chNFe')_$(Valor $doc 'tpEvento')_$n" (Mes-DaChave (Valor $doc 'chNFe')); $conta.eventos++ }
     }
     $estado.nfeNSU = [long]$ult                       # só avança depois de gravar todos os arquivos do lote
     if ([long]$ult -ge [long]$max) { $estado.nfeProxima = Proxima; Salvar-Estado; break }
@@ -187,6 +196,15 @@ function Assinar-Evento([string]$xml, [string]$id) {
   [void]$x.DocumentElement.AppendChild($x.ImportNode($s.GetXml(), $true))
   return $x.DocumentElement.OuterXml
 }
+function Montar-Evento([string]$ch, [string]$tp, [string]$descricao, [string]$justificativa) {
+  $id = "ID$tp$($ch)01"; $quando = (Get-Date).AddMinutes(-1).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [Globalization.CultureInfo]::InvariantCulture)
+  $just = if ($justificativa) { "<xJust>$([Security.SecurityElement]::Escape($justificativa))</xJust>" } else { '' }
+  return Assinar-Evento "<evento xmlns=`"$NS`" versao=`"1.00`"><infEvento Id=`"$id`"><cOrgao>91</cOrgao><tpAmb>$tpAmb</tpAmb><CNPJ>$Cnpj</CNPJ><chNFe>$ch</chNFe><dhEvento>$quando</dhEvento><tpEvento>$tp</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento><detEvento versao=`"1.00`"><descEvento>$descricao</descEvento>$just</detEvento></infEvento></evento>" $id
+}
+function Enviar-Eventos($eventos) {
+  $w = "$NS/wsdl/NFeRecepcaoEvento4"
+  return Chamar-Soap $urlEvento "$w/nfeRecepcaoEvento" "<nfeDadosMsg xmlns=`"$w`"><envEvento xmlns=`"$NS`" versao=`"1.00`"><idLote>$(Get-Date -Format 'yyyyMMddHHmmss')</idLote>$($eventos -join '')</envEvento></nfeDadosMsg>"
+}
 function Registrar-Ciencia {
   $lista = @(@($estado.pendentes) | Where-Object { $_ })
   if (-not $lista.Count) { return }
@@ -194,12 +212,7 @@ function Registrar-Ciencia {
   Dizer "Registrando ciência de $($lista.Count) nota(s)..."
   for ($i = 0; $i -lt $lista.Count; $i += 20) {
     $lote = @($lista[$i..([math]::Min($i + 19, $lista.Count - 1))])
-    $eventos = foreach ($ch in $lote) {
-      $id = "ID210210$($ch)01"; $quando = (Get-Date).AddMinutes(-1).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [Globalization.CultureInfo]::InvariantCulture)
-      Assinar-Evento "<evento xmlns=`"$NS`" versao=`"1.00`"><infEvento Id=`"$id`"><cOrgao>91</cOrgao><tpAmb>$tpAmb</tpAmb><CNPJ>$Cnpj</CNPJ><chNFe>$ch</chNFe><dhEvento>$quando</dhEvento><tpEvento>210210</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento><detEvento versao=`"1.00`"><descEvento>Ciencia da Operacao</descEvento></detEvento></infEvento></evento>" $id
-    }
-    $w = "$NS/wsdl/NFeRecepcaoEvento4"
-    $x = Chamar-Soap $urlEvento "$w/nfeRecepcaoEvento" "<nfeDadosMsg xmlns=`"$w`"><envEvento xmlns=`"$NS`" versao=`"1.00`"><idLote>$(Get-Date -Format 'yyyyMMddHHmmss')</idLote>$($eventos -join '')</envEvento></nfeDadosMsg>"
+    $x = Enviar-Eventos @(foreach ($ch in $lote) { Montar-Evento $ch '210210' 'Ciencia da Operacao' '' })
     foreach ($r in $x.SelectNodes("//*[local-name()='retEvento']")) {
       $st = Valor $r 'cStat'; $ch = Valor $r 'chNFe'
       if (@('135', '136', '573') -contains $st) { $estado.ciencias = @(@($estado.ciencias) | Where-Object { $_ }) + $ch; $estado.pendentes = @(@($estado.pendentes) | Where-Object { $_ -ne $ch }); $conta.ciencias++ }   # 573 = já tinha ciência
@@ -210,6 +223,44 @@ function Registrar-Ciencia {
     Salvar-Estado
   }
   if ($conta.ciencias) { Dizer 'O XML completo dessas notas vem na próxima busca, daqui a 1 hora.' }
+}
+
+# ---------- Resposta final (opcional): confirmar, desconhecer ou não realizada ----------
+# Lê o arquivo que o sistema gera em Notas fiscais > Resposta final à SEFAZ. Nada é enviado sem confirmação digitada.
+$RESPOSTAS = @{ '210200' = 'Confirmacao da Operacao'; '210220' = 'Desconhecimento da Operacao'; '210240' = 'Operacao nao Realizada' }
+function Enviar-Respostas {
+  $locais = @($Pasta, (Join-Path $HOME 'Downloads')) | Where-Object { Test-Path $_ }
+  $arq = Get-ChildItem -Path $locais -Filter 'respostas-notas*.csv' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*enviadas*' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $arq) { throw 'Não achei o arquivo respostas-notas.csv. No sistema: Notas fiscais > Resposta final à SEFAZ > Baixar respostas.' }
+  $feitas = @(@($estado.respostas) | Where-Object { $_ })
+  $lista = @(Import-Csv -Path $arq.FullName -Delimiter ';' -Encoding UTF8 | Where-Object { $_.chave -match '^[0-9A-Z]{44}$' -and $RESPOSTAS.ContainsKey("$($_.evento)") -and $feitas -notcontains $_.chave } | Sort-Object chave -Unique)
+  $curta = @($lista | Where-Object { $_.evento -eq '210240' -and "$($_.justificativa)".Trim().Length -lt 15 })
+  if ($curta.Count) { throw "Há $($curta.Count) nota(s) como 'não aconteceu' sem motivo de pelo menos 15 letras. Corrija no sistema e baixe de novo." }
+  if (-not $lista.Count) { Dizer 'Nenhuma resposta nova para enviar.' 'Yellow'; return }
+  Dizer "Arquivo: $($arq.Name), de $($arq.LastWriteTime.ToString('dd/MM/yyyy HH:mm'))"
+  foreach ($g in ($lista | Group-Object evento)) { Dizer "  $($g.Count) x $($RESPOSTAS[$g.Name])" }
+  if (-not $Simulador) {
+    Write-Host "São registros fiscais em nome da empresa. Só continue com o OK do contador." -ForegroundColor Yellow
+    if ((Read-Host 'Para enviar, digite ENVIAR') -cne 'ENVIAR') { Dizer 'Nada foi enviado.' 'Yellow'; return }
+  }
+  $recusadas = 0
+  for ($i = 0; $i -lt $lista.Count; $i += 20) {
+    $lote = @($lista[$i..([math]::Min($i + 19, $lista.Count - 1))])
+    $x = Enviar-Eventos @(foreach ($l in $lote) { $j = "$($l.justificativa)".Trim(); Montar-Evento $l.chave "$($l.evento)" $RESPOSTAS["$($l.evento)"] $(if ("$($l.evento)" -eq '210240') { $j } else { '' }) })
+    $rets = $x.SelectNodes("//*[local-name()='retEvento']")
+    if (-not $rets.Count) { throw "A SEFAZ recusou o lote: $(Valor $x 'cStat') - $(Valor $x 'xMotivo')" }
+    foreach ($r in $rets) {
+      $st = Valor $r 'cStat'; $ch = Valor $r 'chNFe'
+      if (@('135', '136', '573') -contains $st) {   # 573 = essa resposta já estava registrada
+        $estado.respostas = @(@($estado.respostas) | Where-Object { $_ }) + $ch; $conta.respostas++
+        $tp = "$(@($lote | Where-Object { $_.chave -eq $ch })[0].evento)"; $quando = Valor $r 'dhRegEvento'; if (-not $quando) { $quando = Get-Date -Format "yyyy-MM-dd'T'HH:mm:ss" }
+        Gravar-Xml ([Text.Encoding]::UTF8.GetBytes("<?xml version=`"1.0`" encoding=`"UTF-8`"?><procEventoNFe xmlns=`"$NS`" versao=`"1.00`"><retEvento versao=`"1.00`"><infEvento><cStat>$st</cStat><chNFe>$ch</chNFe><tpEvento>$tp</tpEvento><dhRegEvento>$quando</dhRegEvento><nProt>$(Valor $r 'nProt')</nProt></infEvento></retEvento></procEventoNFe>")) "Resposta_$($ch)_$tp" (Mes-DaChave $ch)
+      } else { $recusadas++; Dizer "Resposta recusada para $ch : $st - $(Valor $r 'xMotivo')" 'Yellow' }
+    }
+    Salvar-Estado
+  }
+  Move-Item -Path $arq.FullName -Destination (Join-Path $Pasta "respostas-notas-enviadas-$(Get-Date -Format 'yyyyMMdd-HHmmss').csv") -Force
+  Dizer "$($conta.respostas) resposta(s) registrada(s)$(if ($recusadas) { ", $recusadas recusada(s)" }). No sistema, leia a pasta das notas de novo para atualizar." 'Green'
 }
 
 # ---------- NFS-e (padrão nacional) ----------
@@ -229,7 +280,8 @@ function Buscar-NFSe {
     $maior = [long]$estado.nfseNSU
     foreach ($d in $lote) {
       $bytes = Descompactar $d.ArquivoXml; $prefixo = if ("$($d.TipoDocumento)" -match 'EVENTO') { 'EventoNFSe' } else { 'NFSe' }
-      Gravar-Xml $bytes "$($prefixo)_$($d.ChaveAcesso)$(if ($prefixo -eq 'EventoNFSe') { "_$($d.NSU)" })"
+      $mes = try { Mes-DoDocumento (Abrir-Xml $bytes) } catch { '' }
+      Gravar-Xml $bytes "$($prefixo)_$($d.ChaveAcesso)$(if ($prefixo -eq 'EventoNFSe') { "_$($d.NSU)" })" $mes
       if ($prefixo -eq 'NFSe') { $conta.servicos++ } else { $conta.eventos++ }
       if ([long]$d.NSU -gt $maior) { $maior = [long]$d.NSU }
     }
@@ -240,6 +292,10 @@ function Buscar-NFSe {
 
 # ---------- execução: um serviço com problema não impede o outro ----------
 $falhas = 0
+if ($Responder) {
+  try { Enviar-Respostas } catch { Dizer $_.Exception.Message 'Red'; Salvar-Estado; exit 1 }
+  Salvar-Estado; exit 0
+}
 try { Buscar-NFe; Registrar-Ciencia } catch { $falhas++; Dizer "NF-e: $($_.Exception.Message)" 'Red' }
 if (-not $SemServicos) { try { Buscar-NFSe } catch { $falhas++; Dizer "NFS-e: $($_.Exception.Message)" 'Red' } }
 Salvar-Estado

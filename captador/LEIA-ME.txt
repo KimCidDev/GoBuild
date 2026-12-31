@@ -13,7 +13,7 @@ COMO USAR
 1. Extraia o ZIP numa pasta (ex.: Documentos\GoBuild-captador).
 2. Dois cliques em "Captar notas.cmd". Na primeira vez ele pergunta o CNPJ.
    Se o Windows avisar que o arquivo veio da internet: Mais informacoes > Executar assim mesmo.
-3. As notas ficam em Documentos\GoBuild-Notas\XML\ano-mes.
+3. As notas ficam em Documentos\GoBuild-Notas\XML\ano-mes, pelo mes de emissao da nota.
 4. No sistema: Notas fiscais > Ler a pasta das notas > escolha essa pasta.
 Rode uma vez por dia. A SEFAZ exige 1 hora entre uma busca e outra.
 
@@ -29,7 +29,16 @@ PRAZOS (Ajuste SINIEF 07/2005, mudou em 1/6/2026)
 - Quem registra a ciencia fica obrigado a dar a resposta final em ate 90 dias:
   confirmacao, desconhecimento ou operacao nao realizada. Antes eram 180 dias.
 - Sem resposta em 90 dias, a operacao passa a valer como confirmada.
-- Este programa AINDA NAO envia a resposta final. Combine com o contador quem envia e por onde.
+
+ENVIAR A RESPOSTA FINAL (so depois do OK do contador)
+1. No sistema: Notas fiscais > Resposta final a SEFAZ. Escolha as respostas e baixe o arquivo.
+2. Neste computador: dois cliques em "Enviar respostas.cmd".
+3. Ele mostra quantas sao de cada tipo e so envia se voce digitar ENVIAR.
+4. Leia a pasta das notas de novo no sistema: ele marca as que a SEFAZ registrou.
+
+FECHAR O MES COM O CONTADOR
+1. No sistema: Notas fiscais > Fechar o mes com o contador > Baixar a lista.
+2. Mande a lista junto com a pasta XML\ano-mes.
 
 ANTES DE CANCELAR O CONTA AZUL
 - Baixe do Conta Azul os XMLs antigos: a SEFAZ so entrega os ultimos 90 dias.
@@ -37,5 +46,5 @@ ANTES DE CANCELAR O CONTA AZUL
 - Confirme com o contador o que ele recebe do Conta Azul hoje.
 
 SITUACAO DO TESTE
-Testado com uma SEFAZ simulada (certificado, lotes, bloqueio, ciencia e assinatura).
+Testado com uma SEFAZ simulada (certificado, lotes, bloqueio, ciencia, resposta final e assinatura).
 Falta o teste com o certificado de verdade, no computador da Go!.

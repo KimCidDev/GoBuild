@@ -5,6 +5,7 @@ import { criarCliente, criarFornecedor, salvarNaLista, fornecedoresGerais } from
 import { vinculosPorChave, situacaoDaNota } from '../domain/notas.js';
 import { brl, numero } from '../domain/dinheiro.js';
 import { semAcento } from '../domain/texto.js';
+import { PAPEIS, vePrecoDeVenda } from '../domain/hoje.js';
 import { store } from '../store.js';
 import { esc, pct, dataBR, ligarBusca, fmtDoc } from '../ui/html.js';
 
@@ -64,10 +65,11 @@ export function viewCapa({ app, ir }) {
     ['#/copia', 'Cópia e treino', 'Guardar, levar e praticar', 'Cópia de segurança, passar a obra para outro computador e obra de treino.'],
   ];
   app.innerHTML = `
-    <h1>Início</h1>
+    <div class="cab-capa"><h1>Início</h1><label class="peq mudo">Quem está usando <select id="papelCapa">${Object.entries(PAPEIS).map(([k, p]) => `<option value="${k}" ${store.equipe() === k ? 'selected' : ''}>${esc(p.quem)} · ${esc(p.rotulo)}</option>`).join('')}</select></label></div>
     <div class="capa">${cartoes.map(([h, t, n, d]) => `<a class="card capa-card" href="${h}"><div class="r">${t}</div><div class="v">${esc(n)}</div><div class="d">${esc(d)}</div></a>`).join('')}</div>
     ${obras.length ? `<h2 class="sec">Painel geral das obras <span class="provisorio">sugestão para validar</span></h2>
       <div class="card">${tabelaObras(obras)}</div>` : `<div class="card vazio">Nenhuma obra ainda. Comece em <a href="#/orcamentos">Orçamentos</a>, importando a planilha aprovada.</div>`}`;
+  document.getElementById('papelCapa').onchange = (e) => store.definirEquipe(e.target.value);
   ligarLinhas(app, ir);
 }
 
@@ -84,11 +86,11 @@ export function viewOrcamentos({ app, ir, importarArquivo, atualizando, cancelar
   app.innerHTML = `${migalha('Orçamentos')}<h1>Orçamentos</h1>
     <p class="mudo">O orçamento continua sendo feito no Excel. A planilha é a base: o sistema confere os totais e cria a obra a partir dela, e nunca escreve no arquivo. Mudou o orçamento? Traga a planilha de novo e a mesma obra é atualizada.</p>
     ${obras.length ? `<div class="card"><div class="tabela-wrap"><table data-tabela="orcamentos">
-      <thead><tr><th>Obra</th><th>Planilha</th><th class="num">Itens</th><th class="num">Custo (R$)</th><th class="num">Venda (R$)</th><th class="num">Meta</th><th>Importada</th></tr></thead>
+      <thead><tr><th>Obra</th><th>Planilha</th><th class="num">Itens</th><th class="num">Custo (R$)</th>${vePrecoDeVenda(store.equipe()) ? '<th class="num">Venda (R$)</th>' : ''}<th class="num">Meta</th><th>Importada</th></tr></thead>
       <tbody>${obras.map((o) => {
         const fs = folhas(o);
         return `<tr class="folha" data-ir="#/obra/${encodeURIComponent(o.id)}/orcamento"><td><strong>${esc(o.nome)}</strong></td><td class="mudo">${esc(o.origem?.arquivo || '')}</td>
-          <td class="num">${fs.length}</td><td class="num">${numero(fs.reduce((a, f) => a + f.custo, 0))}</td><td class="num">${numero(fs.reduce((a, f) => a + f.venda, 0))}</td>
+          <td class="num">${fs.length}</td><td class="num">${numero(fs.reduce((a, f) => a + f.custo, 0))}</td>${vePrecoDeVenda(store.equipe()) ? `<td class="num">${numero(fs.reduce((a, f) => a + f.venda, 0))}</td>` : ''}
           <td class="num">custo −${pct(o.metaPct)}</td><td class="mudo">${dataBR(o.criadaEm)}</td></tr>`;
       }).join('')}</tbody></table></div></div>` : ''}
     ${atualizando ? `<div class="sugere" style="margin-bottom:10px"><span>Escolha a planilha atualizada de <strong>${esc(atualizando)}</strong>. As compras da obra continuam.</span><button class="btn-txt peq" id="cancAt">é outra obra</button></div>` : ''}
@@ -175,7 +177,7 @@ export function viewFornecedores(ctx) {
   const lista = todos.filter((f) => !b || semAcento(`${f.nome} ${f.cadastro?.nome || ''} ${f.cadastro?.nomeFantasia || ''} ${f.cadastro?.categoria || ''} ${f.cadastro?.documento || ''}`).includes(b));
   const emEdicao = editando.fornecedores === 'novo' ? {} : (cadastrados.find((c) => c.id === editando.fornecedores) || (editando.fornecedores?.startsWith('chave:') ? { nomeFantasia: todos.find((f) => `chave:${f.chave}` === editando.fornecedores)?.nome } : null));
   app.innerHTML = `${migalha('Fornecedores')}<h1>Fornecedores</h1>
-    <p class="mudo">Cadastro geral + todos os nomes que aparecem nas compras das obras, juntados pelo nome. Com a leitura das NFs (fase 2), entra aqui o histórico de preço por produto entre fornecedores e obras.</p>
+    <p class="mudo">Cadastro geral + todos os nomes que aparecem nas compras das obras, juntados pelo nome. Com a leitura das NFs (próximas fases), entra aqui o histórico de preço por produto entre fornecedores e obras.</p>
     ${emEdicao ? formulario('fornecedores', emEdicao) : ''}
     <div class="barra-ferr"><input type="search" id="buscaFor" placeholder="Razão social, fantasia ou CNPJ" value="${esc(busca.fornecedores)}" style="width:260px">
       <span class="mudo peq">${cadastrados.length} cadastrados · ${todos.length} no total</span>

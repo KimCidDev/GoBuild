@@ -8,6 +8,7 @@ import { brl, numero } from '../domain/dinheiro.js';
 import { semAcento } from '../domain/texto.js';
 import { store } from '../store.js';
 import { esc, seg, ligarSeg, ligarBusca, dataCurta, dataBR, fmtDoc, pill } from '../ui/html.js';
+import { blocoFechamento, ligarFechamento, respostaNaGaveta, ligarRespostaNaGaveta } from './notas-mes.js';
 
 let filtro = 'conferir', busca = '', recado = '';
 let treino = false; // modo treino: as mesmas notas, ligadas só às obras de treino; a conferência de verdade não muda
@@ -91,7 +92,10 @@ export function viewNotas({ app, gaveta, ir, voltar }) {
         <td class="nw">${dataCurta(x.n.emissao)}</td><td>${esc(x.n.emitente.nome || x.n.emitente.fantasia)}<div class="mudo peq">${esc(fmtDoc(x.n.emitente.documento))}</div></td>
         <td class="nw">${TIPO_NOTA[x.n.modelo] || ''} ${esc(x.n.numero)}${x.n.completa ? '' : '<div class="mudo peq">só o resumo</div>'}</td><td class="num">${numero(x.n.valor)}</td><td>${sugestao(x)}</td></tr>`).join('')
         || `<tr><td colspan="6" class="vazio">${caixa.length ? 'Nada aqui.' : 'Nenhuma nota ainda. Traga os XMLs acima.'}</td></tr>`}</tbody></table></div>
+    ${treino ? '' : blocoFechamento(comSit)}
     <p class="mudo peq">Aqui fica só o resumo de cada nota${store.identidade() ? '' : ', neste navegador'}. Guarde os XMLs originais na pasta da empresa: são eles que valem para o contador.</p>`;
+
+  if (!treino) ligarFechamento(comSit, vinculos, cnpj, redesenhar);
 
   const receber = async (arquivos) => {
     const xmls = arquivos.filter((f) => /\.xml$/i.test(f.name));
@@ -172,6 +176,7 @@ function gavetaNota(chave, { gaveta, ir, redesenhar }) {
         <div class="linha-doc"><input type="text" id="nMotivo" placeholder="Motivo: escritório, veículo, outra…" style="flex:1"><button class="btn" id="nIgnora">Tirar da lista</button></div>` : ''}
       ${s === 'ignorada' ? '<button class="btn" id="nVolta">Voltar para a conferência</button>' : ''}
       ${s === 'propria' ? '<p class="mudo">Nota emitida pela própria Go! (faturamento ao cliente). Vai entrar em contas a receber, na próxima fase.</p>' : ''}
+      ${treino ? '' : respostaNaGaveta(n, s)}
       <div class="campo" style="margin-top:14px"><label for="nQuem">Quem está fazendo</label><input type="text" id="nQuem" value="${esc(store.usuario())}" placeholder="Seu nome"></div>
       <div id="nErro"></div>
       <p class="mudo peq" style="overflow-wrap:anywhere">Chave: ${esc(n.chave)}</p>
@@ -182,6 +187,7 @@ function gavetaNota(chave, { gaveta, ir, redesenhar }) {
     if (!quem) { erro('Informe quem está fazendo.'); return; }
     try { store.definirUsuario(quem); fn(quem); gaveta.fecharGaveta(); redesenhar(); } catch (e) { erro(e.message); }
   };
+  ligarRespostaNaGaveta(g, n, fazer);
   g.querySelectorAll('[data-liga]').forEach((bt) => bt.addEventListener('click', () => fazer((q) => { const c = cands[Number(bt.dataset.liga)]; store.salvar(vincularNota(store.obter(c.obra.id), n, c.lancamentos.map((l) => l.id), q)); })));
   g.querySelector('#nDesfaz')?.addEventListener('click', () => fazer((q) => { for (const o of new Set(v.map((x) => x.obra.id))) store.salvar(desvincularNota(store.obter(o), chave, q)); }));
   g.querySelector('#nIgnora')?.addEventListener('click', () => fazer((q) => store.gravarNotas(ignorarNota(store.notas(), chave, g.querySelector('#nMotivo').value, q))));

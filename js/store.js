@@ -10,6 +10,7 @@ const CHAVE_EQUIPE = 'gobuild:equipe';
 const CHAVE_CLIENTES = 'gobuild:clientes:v1';
 const CHAVE_FORNECEDORES = 'gobuild:fornecedores:v1';
 const CHAVE_NOTAS = 'gobuild:notas:v1'; // resumo das notas lidas dos XMLs; os XMLs ficam na pasta da empresa
+const CHAVE_COPIA = 'gobuild:copia'; // quando cada obra foi copiada pela última vez (lembrete)
 const CHAVE_EMPRESA = 'gobuild:empresa:v1'; // CNPJ da Go! (pagador dos boletos); fica só no navegador
 let memoria = null; // reserva se o navegador bloquear o armazenamento
 
@@ -102,6 +103,8 @@ export const store = {
   gravarNotas: (v) => gravarGlobal(CHAVE_NOTAS, 'notas', v),
   empresa: () => { try { return JSON.parse(localStorage.getItem(CHAVE_EMPRESA) || '{}') || {}; } catch { return {}; } },
   definirEmpresa: (e) => { const antes = store.empresa(); gravarLista(CHAVE_EMPRESA, e); ouvinte?.empresaMudou(antes, e); },
+  ultimaCopia: (id) => { try { return JSON.parse(localStorage.getItem(CHAVE_COPIA) || '{}')[id] || ''; } catch { return ''; } },
+  marcarCopia(ids) { let m = {}; try { m = JSON.parse(localStorage.getItem(CHAVE_COPIA) || '{}') || {}; } catch { /* recomeça */ } for (const i of ids) m[i] = new Date().toISOString(); gravarSimples(CHAVE_COPIA, JSON.stringify(m)); },
   // Com login, o nome é o da pessoa que entrou e não dá para trocar.
   usuario: () => identidade?.nome || lerSimples(CHAVE_USUARIO, ''),
   definirUsuario: (nome) => { if (!identidade) gravarSimples(CHAVE_USUARIO, nome); },

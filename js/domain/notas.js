@@ -96,7 +96,8 @@ function lerEvento(raiz) {
   const codigo = buscar(raiz, 'tpEvento')?.texto.trim() || '';
   // 110111 cancelamento, 110112 cancelamento por substituição; e101101/e105102 = cancelamentos da NFS-e nacional.
   const cancela = ['110111', '110112'].includes(codigo) || !!(buscar(raiz, 'e101101') || buscar(raiz, 'e105102'));
-  return { tipo: 'evento', chave, codigo, cancela };
+  const em = buscar(raiz, 'dhRegEvento') || buscar(raiz, 'dhEvento');
+  return { tipo: 'evento', chave, codigo, cancela, resposta: RESPOSTAS[codigo] ? codigo : null, data: dia(em?.texto.trim() || '') };
 }
 
 export function lerNota(xml) {
@@ -108,6 +109,50 @@ export function lerNota(xml) {
   if (['procEventoNFe', 'resEvento', 'evento', 'infPedReg'].some((k) => buscar(raiz, k))) return lerEvento(raiz);
   if (buscar(raiz, 'infCte')) throw new Error('É um CT-e (frete), que ainda não entra aqui.');
   throw new Error('XML não reconhecido: esperava NF-e ou NFS-e.');
+}
+
+// ---------- resposta final à SEFAZ (manifestação do destinatário) ----------
+// Ajuste SINIEF 07/2005, cláusula 15ª-C (redação do Ajuste 14/2026, desde 1/6/2026): até 90 dias da autorização.
+// Quem envia é o captador, no computador do certificado, e só depois do OK do contador.
+export const RESPOSTAS = { 210200: 'Confirmar a compra', 210220: 'Não conheço esta compra', 210240: 'A compra não aconteceu' };
+export const PRAZO_RESPOSTA = 90;
+export function diasParaResponder(nota, hoje = agora().slice(0, 10)) {
+  if (nota.modelo !== 'nfe' || !nota.emissao) return null;
+  return PRAZO_RESPOSTA - Math.round((Date.parse(hoje) - Date.parse(nota.emissao)) / 864e5);
+}
+export const podeResponder = (n, situacao) => n.modelo === 'nfe' && !['cancelada', 'cancelada-ligada', 'propria'].includes(situacao) && !n.resposta?.registradaEm;
+export function definirResposta(caixa, chaves, { tipo, justificativa = '' }, quem) {
+  const q = String(quem ?? '').trim();
+  if (!q) throw new Error('Informe quem está respondendo.');
+  const alvo = new Set([].concat(chaves));
+  if (tipo && !RESPOSTAS[tipo]) throw new Error('Resposta desconhecida.');
+  const j = curto(justificativa, 255);
+  if (String(tipo) === '210240' && j.length < 15) throw new Error('Explique em pelo menos 15 letras por que a compra não aconteceu (a SEFAZ exige).');
+  return caixa.map((n) => {
+    if (!alvo.has(n.chave) || n.modelo !== 'nfe' || n.resposta?.registradaEm) return n;
+    const { resposta, ...x } = n;
+    return tipo ? { ...x, resposta: { tipo: String(tipo), justificativa: j, por: q, em: agora() } } : x;
+  });
+}
+export const respostasProntas = (caixa) => caixa.filter((n) => n.resposta && !n.resposta.registradaEm && !n.cancelada);
+// Arquivo que o captador lê: chave;evento;justificativa (sem acento e sem ponto e vírgula).
+export const arquivoDeRespostas = (caixa) => ['chave;evento;justificativa', ...respostasProntas(caixa).map((n) => [n.chave, n.resposta.tipo, String(n.resposta.justificativa || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w .,()/-]+/g, ' ').replace(/ +/g, ' ').trim()].join(';'))].join('\r\n') + '\r\n';
+
+// ---------- lista do mês para o contador ----------
+const SITUACAO_CONTADOR = { conciliada: 'Ligada à compra', conferir: 'Para conferir', ignorada: 'Fora das obras', cancelada: 'Cancelada', 'cancelada-ligada': 'Cancelada (havia compra)', propria: 'Emitida pela empresa' };
+export const mesesDasNotas = (caixa) => [...new Set(caixa.map((n) => String(n.emissao || '').slice(0, 7)).filter((m) => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
+export function listaDoContador(caixa, vinculos, mes, cnpjEmpresa = '') {
+  const pontuar = (d) => (/^\w{14}$/.test(d) ? d.replace(/(..)(...)(...)(....)(..)/, '$1.$2.$3/$4-$5') : /^\d{11}$/.test(d) ? d.replace(/(...)(...)(...)(..)/, '$1.$2.$3-$4') : d);
+  const real = (c) => (c / 100).toFixed(2).replace('.', ',');
+  const data = (d) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
+  const linhas = caixa.filter((n) => String(n.emissao || '').startsWith(mes)).sort((a, b) => a.emissao.localeCompare(b.emissao) || String(a.numero).localeCompare(String(b.numero), 'pt', { numeric: true }))
+    .map((n) => {
+      const v = vinculos.get(n.chave) || [], sit = situacaoDaNota(n, vinculos, cnpjEmpresa);
+      const pagos = v.map((x) => x.lancamento.pagamento).filter((p) => p?.estado === 'pago');
+      return [data(n.emissao), { nfe: 'NF-e', nfce: 'Cupom', nfse: 'NFS-e' }[n.modelo] || '', n.numero, n.serie || '', pontuar(n.emitente.documento), n.emitente.nome || n.emitente.fantasia, real(n.valor), SITUACAO_CONTADOR[sit],
+        [...new Set(v.map((x) => x.obra.nome))].join(', ') || n.ignorada?.motivo || '', v.length && pagos.length === v.length ? data(pagos.map((p) => p.dataPagamento).sort().pop()) : '', n.completa ? 'completa' : 'só resumo', n.resposta ? `${RESPOSTAS[n.resposta.tipo]}${n.resposta.registradaEm ? '' : ' (a enviar)'}` : '', n.chave.replace(/(.{4})(?=.)/g, '$1 ')]; // em blocos, como no DANFE: o Excel não vira número
+    });
+  return [['Emissão', 'Tipo', 'Número', 'Série', 'CNPJ/CPF do emitente', 'Emitente', 'Valor (R$)', 'Situação', 'Obra ou motivo', 'Pago em', 'XML', 'Resposta à SEFAZ', 'Chave de acesso'], ...linhas];
 }
 
 // ---------- 2. caixa de notas ----------
@@ -126,6 +171,11 @@ export function receberNotas(caixa, documentos) {
   for (const e of documentos.filter((x) => x.tipo === 'evento' && x.cancela)) {
     const n = m.get(e.chave);
     if (n && !n.cancelada) { m.set(e.chave, { ...n, cancelada: true }); r.canceladas += 1; }
+  }
+  // comprovante de que a SEFAZ registrou a resposta final (gravado pelo captador)
+  for (const e of documentos.filter((x) => x.tipo === 'evento' && x.resposta)) {
+    const n = m.get(e.chave);
+    if (n) m.set(e.chave, { ...n, resposta: { ...(n.resposta?.tipo === e.resposta ? n.resposta : {}), tipo: e.resposta, registradaEm: e.data || agora().slice(0, 10) } });
   }
   return { caixa: [...m.values()], resumo: r };
 }
