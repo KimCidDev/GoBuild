@@ -9,8 +9,8 @@ import { normalizarDocumento, pagamentoDe, boletosDe } from './financeiro.js';
 import { acharFornecedor } from './cadastros.js';
 import { semAcento } from './texto.js';
 import { lerXML, filho, filhos, val, buscar } from './xml.js';
+import { agora, exigirQuem } from './comum.js';
 
-const agora = () => new Date().toISOString();
 const centavos = (s) => { const n = Number(String(s ?? '').trim()); return Number.isFinite(n) && String(s ?? '').trim() ? Math.round(n * 100) : 0; };
 const dia = (s) => { const m = String(s ?? '').match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : ''; };
 const curto = (s, n = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -115,15 +115,14 @@ export function lerNota(xml) {
 // Ajuste SINIEF 07/2005, cláusula 15ª-C (redação do Ajuste 14/2026, desde 1/6/2026): até 90 dias da autorização.
 // Quem envia é o captador, no computador do certificado, e só depois do OK do contador.
 export const RESPOSTAS = { 210200: 'Confirmar a compra', 210220: 'Não conheço esta compra', 210240: 'A compra não aconteceu' };
-export const PRAZO_RESPOSTA = 90;
+const PRAZO_RESPOSTA = 90;
 export function diasParaResponder(nota, hoje = agora().slice(0, 10)) {
   if (nota.modelo !== 'nfe' || !nota.emissao) return null;
   return PRAZO_RESPOSTA - Math.round((Date.parse(hoje) - Date.parse(nota.emissao)) / 864e5);
 }
 export const podeResponder = (n, situacao) => n.modelo === 'nfe' && !['cancelada', 'cancelada-ligada', 'propria'].includes(situacao) && !n.resposta?.registradaEm;
 export function definirResposta(caixa, chaves, { tipo, justificativa = '' }, quem) {
-  const q = String(quem ?? '').trim();
-  if (!q) throw new Error('Informe quem está respondendo.');
+  const q = exigirQuem(quem, 'Informe quem está respondendo.');
   const alvo = new Set([].concat(chaves));
   if (tipo && !RESPOSTAS[tipo]) throw new Error('Resposta desconhecida.');
   const j = curto(justificativa, 255);
@@ -181,8 +180,7 @@ export function receberNotas(caixa, documentos) {
 }
 
 export function ignorarNota(caixa, chave, motivo, quem) {
-  const q = String(quem ?? '').trim();
-  if (!q) throw new Error('Informe quem está fazendo.');
+  const q = exigirQuem(quem);
   if (!String(motivo ?? '').trim()) throw new Error('Diga o motivo (ex.: escritório, outra empresa).');
   return caixa.map((n) => (n.chave === chave ? { ...n, ignorada: { motivo: curto(motivo), por: q, em: agora() } } : n));
 }
@@ -272,11 +270,10 @@ export function acharCandidatos(nota, indice) {
 }
 
 // ---------- 4. vínculo ----------
-export const documentoDaNota = (n) => `${n.modelo === 'nfse' ? 'NFS-e' : n.modelo === 'nfce' ? 'CF' : 'NF'} ${n.numero}`;
+const documentoDaNota = (n) => `${n.modelo === 'nfse' ? 'NFS-e' : n.modelo === 'nfce' ? 'CF' : 'NF'} ${n.numero}`;
 
 export function vincularNota(obra, nota, ids, quem) {
-  const q = String(quem ?? '').trim();
-  if (!q) throw new Error('Informe quem está aprovando.');
+  const q = exigirQuem(quem, 'Informe quem está aprovando.');
   if (nota.cancelada) throw new Error('Esta nota foi cancelada na SEFAZ. Não dá para ligar a uma compra.');
   const alvo = obra.lancamentos.filter((l) => ids.includes(l.id));
   if (!alvo.length || alvo.length !== ids.length) throw new Error('Compra não encontrada nesta obra.');
@@ -308,7 +305,7 @@ export function vincularNota(obra, nota, ids, quem) {
 }
 
 export function desvincularNota(obra, chave, quem) {
-  if (!String(quem ?? '').trim()) throw new Error('Informe quem está fazendo.');
+  exigirQuem(quem);
   return {
     ...obra,
     lancamentos: obra.lancamentos.map((l) => {

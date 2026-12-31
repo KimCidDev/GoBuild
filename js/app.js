@@ -45,7 +45,9 @@ const estado = {
   filtro: 'todos',
   busca: '',
   buscaLanc: '',
+  buscaOrc: '',
   filtroDoc: 'todos',
+  filtroEscopo: 'todos',
   abcAgrupar: 'item',        // 'item' | 'disciplina'
   abcFiltro: 'todos',        // 'todos' | 'falta' (A e B sem contrato)
   abaAprop: 'fila',          // Apropriações: 'fila' (para apropriar) | 'todas'
@@ -53,6 +55,7 @@ const estado = {
 
 // ---------- utilidades ----------
 
+const rotulo = (i) => `${i.codigo} — ${i.descricao}`; // como o item aparece nas listas de escolha
 const ir = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 
 // Toda gravação passa por aqui: se o navegador recusar, a pessoa fica sabendo.
@@ -62,13 +65,6 @@ function gravar(obra) {
 function alternarInterna(obraId, codigo) {
   gravar(alternarVerbaInterna(store.obter(obraId), codigo));
   render();
-}
-// Nome de quem está mexendo: obrigatório para gravar; fica lembrado neste navegador.
-function lerQuem(input, ondeAvisar, texto = 'Preencha quem está atualizando.') {
-  const quem = input.value.trim();
-  if (!quem) { ondeAvisar.innerHTML = `<span class="neg">${esc(texto)}</span>`; return null; }
-  store.definirUsuario(quem);
-  return quem;
 }
 
 // ---------- rotas ----------
@@ -112,8 +108,7 @@ async function importarArquivo(file) {
   const msg = document.getElementById('msg');
   msg.innerHTML = `<p class="mudo">Lendo ${esc(file.name)}…</p>`;
   try {
-    const pasta = lerPasta(await file.arrayBuffer(), file.name);
-    receberPasta(pasta);
+    receberPasta(lerPasta(await file.arrayBuffer(), file.name));
   } catch (e) {
     msg.innerHTML = `<div class="erros">${esc(e.message || e)}</div>`;
   }
@@ -252,7 +247,7 @@ function viewConferencia() {
     document.getElementById('msgConf').textContent = falta;
     document.getElementById('confirmar').disabled = bloqueado || !!falta || (!c.ok && !assumo?.checked) || (!!r.renumeracao && !aceitaRenum?.checked);
   };
-  if (document.getElementById('comparacao')) at = telaComparacao(document.getElementById('comparacao'), alvoAt, p, () => atualizaBotao());
+  if (document.getElementById('comparacao')) at = telaComparacao(document.getElementById('comparacao'), alvoAt, p, atualizaBotao);
   assumo?.addEventListener('change', atualizaBotao);
   aceitaRenum?.addEventListener('change', atualizaBotao);
   atualizaBotao();
@@ -328,7 +323,6 @@ const ALIAS_MODULO = { lancamentos: 'apropriacoes', apropriar: 'apropriacoes', v
 const EM_BREVE = {
   medicoes: { fase: 'Previsto para fevereiro', texto: 'Contratos de mão de obra de terceiros com parcelas por medição.', itens: ['Contrato gerado a partir do escopo e das condições de pagamento', 'A equipe pede a liberação da parcela; o Anderson aprova (a IA nunca autoriza pagamento)', 'A medição aprovada vira o documento válido do pagamento (hoje é recibo ou nada)'], depende: 'Servidor, login e o modelo de contrato da Go!. Importância 5 de 10: depois do controle por obra.' },
   conciliacao: { fase: 'Próximas fases', texto: 'Conciliação bancária e de cartão de crédito, sem duplicar despesa. A conciliação das notas já funciona em Notas fiscais (XML).', itens: ['Banco: começar por OFX ou CSV do extrato; o sistema sugere os vínculos com pagamentos e recebimentos e a Mariana confere as diferenças', 'Cartão: conferir a compra contra a fatura e o pagamento da fatura contra o extrato', 'Acompanhar as respostas do pedido de boleto no mesmo e-mail', 'Verificar se o banco da Go! oferece API ou DDA (boletos registrados para o CNPJ da empresa)'], depende: 'Servidor e um extrato de exemplo do banco e do cartão.' },
-  vencimentos: { fase: 'Próximas fases', texto: 'Compromisso, realização e pagamento como eventos separados.', itens: ['Boleto entra em contas a pagar pelo vencimento', 'Saldo da caixinha e do cartão de emergência com alerta de limite', 'Faturamento direto sem gerar conta a pagar da Go! (regra a definir)'], depende: 'Definir qual evento passa o valor para realizado (nota, recebimento ou medição) e os limites de caixinha e cartão.' },
 };
 
 // O que cada papel vê no menu. Enquanto não há login, é foco de tela, não bloqueio de acesso.
@@ -353,12 +347,12 @@ function viewObra(id, modulo) {
   if (modulo === 'notas') { ir('#/notas'); return; } // a nota chega pelo CNPJ da empresa, não por obra
   if (!moduloVisivel(modulo, equipe)) modulo = 'visao';
   const ps = posicoes(obra);
-  const t = totaisDaObra(obra);
+  const t = totaisDaObra(obra, ps);
   const base = `#/obra/${encodeURIComponent(obra.id)}`;
   const atual = MODULOS.flatMap((g) => g.itens).find((i) => i.id === modulo);
-  const paraFornecedor = modulo === 'escopo';
-  const cf = contarFila(obra);
-  const filaFin = cf['a-solicitar'] + cf.recebido + cf['em-conferencia']; // escopo vai para cotação: sem BDI, redução nem valores
+  const paraFornecedor = modulo === 'escopo'; // escopo vai para cotação: sem BDI, redução nem valores
+  const fila = contarFila(obra);
+  const filaFin = fila['a-solicitar'] + fila.recebido + fila['em-conferencia'];
 
   app.innerHTML = `
     <div class="shell">
@@ -374,7 +368,7 @@ function viewObra(id, modulo) {
             <span>${esc(i.rotulo)}</span>
             ${i.contador && t.nPendentes ? `<span class="cont">${t.nPendentes}</span>` : ''}
             ${i.contadorFin && filaFin ? `<span class="cont">${filaFin}</span>` : ''}
-            ${i.fase ? `<span class="fase">${esc(/^\d/.test(i.fase) ? `fase ${i.fase}` : i.fase)}</span>` : ''}</a>`).join('')}`).join('')}
+            ${i.fase ? `<span class="fase">${esc(i.fase)}</span>` : ''}</a>`).join('')}`).join('')}
         <a href="#/obras" class="menu-item menu-voltar">← Todas as obras</a>
         <a href="#/" class="menu-item menu-voltar">← Início</a></details>
       </aside>
@@ -388,7 +382,7 @@ function viewObra(id, modulo) {
   document.getElementById('selEquipe').onchange = (e) => { store.definirEquipe(e.target.value); render(); };
   const alvo = document.getElementById('modulo');
   const mods = {
-    visao: () => modVisao(alvo, obra, ps, t, equipe, base),
+    visao: () => modVisao(alvo, obra, ps, t, equipe, base, fila),
     orcamento: () => modOrcamento(alvo, obra, ps),
     abc: () => modABC(alvo, obra, ps),
     escopo: () => modEscopo(alvo, obra, base),
@@ -407,8 +401,9 @@ function viewObra(id, modulo) {
 // Documento das notas (ata 14/12): NF recebida; nota pendente (provisório ou sem documento) = fila
 // de espera por nota; código zero = compra sem nota, fora da fila.
 function faixaDocumentos(obra, t) {
+  const mo = moSemDoc(obra);
   return `<div class="docs"><span class="r">Documento das notas</span>${Object.values(STATUS_DOC).filter((k) => k !== 'sem-documento' || t.porDocumento[k].n).map((k) => `<button data-doc="${k}" title="${esc(DICA_DOC[k])}"><span class="dot ${k}"></span>${ROTULO_DOC[k]}: <strong>${t.porDocumento[k].n}</strong> · ${brl(t.porDocumento[k].valor)}</button>`).join('')}
-    <span class="mudo peq">Quem confere: ${esc(REGRAS.conferenteDocumentos)}${moSemDoc(obra).n ? ` · ${brl(moSemDoc(obra).valor)} aguardando nota estão em itens de mão de obra: ali o documento válido será o contrato com medição (fase 3)` : ''}</span>
+    <span class="mudo peq">Quem confere: ${esc(REGRAS.conferenteDocumentos)}${mo.n ? ` · ${brl(mo.valor)} aguardando nota estão em itens de mão de obra: ali o documento válido será o contrato com medição (fase 3)` : ''}</span>
   </div>`;
 }
 function ligarFaixaDocumentos(raiz, base) {
@@ -417,15 +412,15 @@ function ligarFaixaDocumentos(raiz, base) {
 
 // ----- Painel (visão geral por equipe) -----
 // O que a pessoa tem para fazer agora, conforme o papel escolhido em "Ver como".
-function paraHoje(obra, equipe, base) {
+function paraHoje(obra, equipe, base, fila) {
   const papel = PAPEIS[equipe];
   const notas = equipe !== 'financeiro' ? 0 : (() => { const v = vinculosPorChave(store.listar().filter((o) => !o.treino)); return store.notas().filter((n) => situacaoDaNota(n, v, store.empresa().cnpj || '') === 'conferir').length; })();
-  const ts = tarefasDeHoje(obra, equipe, { notas, fila: contarFila(obra), copiaEm: store.ultimaCopia(obra.id) });
+  const ts = tarefasDeHoje(obra, equipe, { notas, fila, copiaEm: store.ultimaCopia(obra.id) });
   return `<div class="card hoje"><h2>Para hoje <span class="mudo peq">${esc(papel.quem)}: ${esc(papel.faz)}</span></h2>
     ${ts.length ? `<ul>${ts.map((x) => `<li class="t-${cls(x.tom)}"><a href="${x.ir.startsWith('#') ? x.ir : `${base}/${x.ir}`}">${esc(x.texto)}</a></li>`).join('')}</ul>` : '<p class="mudo">Nada pendente agora. ✅</p>'}</div>`;
 }
 
-function modVisao(alvo, obra, ps, t, equipe, base) {
+function modVisao(alvo, obra, ps, t, equipe, base, fila) {
   const fs = folhasDaMeta(obra);
   const disciplinas = obra.itens.filter((i) => i.nivel === 1 && !i.folha);
   const piores = disciplinas.map((d) => ({ d, p: ps.get(d.codigo) })).filter((x) => x.p.saldo < 0).sort((a, b) => a.p.saldo - b.p.saldo).slice(0, 5);
@@ -437,7 +432,7 @@ function modVisao(alvo, obra, ps, t, equipe, base) {
   const ver = (e) => equipe === 'diretoria' || equipe === e;
 
   alvo.innerHTML = `
-    ${paraHoje(obra, equipe, base)}
+    ${paraHoje(obra, equipe, base, fila)}
     ${ver('engenharia') ? `<h2 class="sec">Engenharia</h2>
     <div class="kpis">
       <div class="kpi"><div class="r">Meta de compras</div><div class="v">${brl(t.meta)}</div><div class="d">custo cheio ${brl(t.custo)}${t.internas.n ? ' · verbas internas à parte' : ''}</div></div>
@@ -460,11 +455,8 @@ function modVisao(alvo, obra, ps, t, equipe, base) {
       </tbody></table></div><a class="peq" href="#/fornecedores">cadastro geral de fornecedores →</a></div>
     </div>` : ''}
 
-    ${ver('financeiro') ? `<h2 class="sec">Financeiro</h2>${faixaDocumentos(obra, t)}${(() => {
-      const c = contarFila(obra);
-      return `<div class="card kpi-card ${c['em-conferencia'] ? 'alerta' : ''}" data-ir="${base}/boletos" style="margin-top:12px"><div class="r">Contas a pagar</div>
-        <div class="v">${c['em-conferencia']} em conferência</div><div class="d">${c['a-solicitar']} a solicitar · ${c.recebido} recebidos para conferir · ${c.pronto} prontos para Financeiro OK · ${c.ok} aguardando baixa · ${c.definir} sem forma de pagamento</div></div>`;
-    })()}` : ''}
+    ${ver('financeiro') ? `<h2 class="sec">Financeiro</h2>${faixaDocumentos(obra, t)}<div class="card kpi-card ${fila['em-conferencia'] ? 'alerta' : ''}" data-ir="${base}/boletos" style="margin-top:12px"><div class="r">Contas a pagar</div>
+        <div class="v">${fila['em-conferencia']} em conferência</div><div class="d">${fila['a-solicitar']} a solicitar · ${fila.recebido} recebidos para conferir · ${fila.pronto} prontos para Financeiro OK · ${fila.ok} aguardando baixa · ${fila.definir} sem forma de pagamento</div></div>` : ''}
     <p class="mudo peq">Os dados ficam só neste computador e mudam a cada compra lançada aqui. Com o banco de dados (próximas fases), todos veem a mesma obra ao mesmo tempo.</p>`;
   alvo.querySelectorAll('[data-ir]').forEach((el) => el.addEventListener('click', () => ir(el.dataset.ir)));
   ligarFaixaDocumentos(alvo, base);
@@ -472,12 +464,12 @@ function modVisao(alvo, obra, ps, t, equipe, base) {
 
 // ----- Orçamento (leitura) -----
 function modOrcamento(alvo, obra, ps) {
-  const busca = semAcento(estado.buscaOrc || '');
+  const busca = semAcento(estado.buscaOrc);
   const linhas = obra.itens.filter((i) => !busca || semAcento(`${i.codigo} ${i.descricao}`).includes(busca));
   alvo.innerHTML = `
     <p class="mudo">O orçamento como veio do Excel, só para consulta: a planilha é a base e o sistema nunca escreve nela.</p>
     <div class="linha-doc"><span class="peq">Mudou o orçamento? Altere a planilha e traga a nova versão. O sistema mostra o que mudou e mantém as compras.${obra.versoesOrcamento?.length ? ` <span class="mudo">Já foi atualizada ${obra.versoesOrcamento.length}×.</span>` : ''}</span><button class="btn btn-pri" id="btVersao">Trazer planilha atualizada</button></div>
-    <div class="barra-ferr"><input type="search" id="buscaOrc" placeholder="Buscar código ou descrição" value="${esc(estado.buscaOrc || '')}" style="width:280px">
+    <div class="barra-ferr"><input type="search" id="buscaOrc" placeholder="Buscar código ou descrição" value="${esc(estado.buscaOrc)}" style="width:280px">
       <span class="mudo peq">${folhas(obra).length} itens · custo ${brl(folhas(obra).reduce((a, i) => a + i.custo, 0))} · venda ${brl(folhas(obra).reduce((a, i) => a + i.venda, 0))}</span></div>
     <div class="tabela-wrap"><table data-tabela="orcamento">
       <thead><tr><th>Cód.</th><th>Descrição</th><th>Natureza</th><th class="num">Quant.</th><th class="num">M.O. (R$)</th><th class="num">Material (R$)</th><th class="num">Custo</th><th class="num">Meta</th><th class="num">Venda</th></tr></thead>
@@ -492,7 +484,7 @@ function modOrcamento(alvo, obra, ps) {
       }).join('')}</tbody></table></div>`;
   document.getElementById('btVersao').onclick = () => { estado.atualizar = obra.id; ir('#/orcamentos'); };
   ligarBusca('buscaOrc', (v) => { estado.buscaOrc = v; modOrcamento(alvo, obra, ps); });
-  alvo.querySelectorAll('tr.folha[data-item]').forEach((tr) => tr.addEventListener('click', () => gavetaItem(obra.id, tr.dataset.item)));
+  ligarItens(alvo, obra.id);
 }
 
 // ----- Curva ABC -----
@@ -536,7 +528,7 @@ function modABC(alvo, obra, ps) {
     </table></div>`;
   ligarSeg(alvo, 'abcAgrupar', (v) => { estado.abcAgrupar = v; modABC(alvo, obra, ps); });
   ligarSeg(alvo, 'abcFiltro', (v) => { estado.abcFiltro = v; modABC(alvo, obra, ps); });
-  alvo.querySelectorAll('tr.folha[data-item]').forEach((tr) => tr.addEventListener('click', () => gavetaItem(obra.id, tr.dataset.item)));
+  ligarItens(alvo, obra.id);
 }
 
 // ----- Documentos (financeiro) -----
@@ -601,7 +593,7 @@ function modEscopo(alvo, obra, base) {
   const linhas = fs.map((f) => { const e = escopoDoItem(obra, f.codigo); return { f, e, u: urgenciaDoEscopo(e, hoje), dias: diasAte(e.entrada, hoje) }; });
   const n = (u) => linhas.filter((l) => l.u === u).length;
   const nContr = linhas.filter((l) => l.e.status === 'contratado').length;
-  const filtro = estado.filtroEscopo || 'todos';
+  const filtro = estado.filtroEscopo;
   const passa = (l) => filtro === 'todos' || (filtro === 'nao-contratado' ? l.e.status !== 'contratado' : l.u === filtro);
   const disciplinas = obra.itens.filter((i) => i.nivel === 1);
   const semInicio = !obra.cadastro?.dataInicio && (obra.cronograma || []).length;
@@ -697,7 +689,7 @@ const selEscopo = new Set();
 function modCadastro(alvo, obra) {
   const c = obra.cadastro;
   const clientes = store.clientes();
-  let pavs = c.pavimentos.map((p) => ({ ...p }));
+  const pavs = c.pavimentos.map((p) => ({ ...p }));
   alvo.innerHTML = `
     <div class="card form-cad">
       <div class="grade-campos">
@@ -757,7 +749,6 @@ function modCadastro(alvo, obra) {
 // ----- Módulos do roadmap -----
 function modEmBreve(alvo, id) {
   const m = EM_BREVE[id];
-  if (!m) { alvo.innerHTML = '<div class="vazio">Módulo não encontrado.</div>'; return; }
   alvo.innerHTML = `<div class="card embreve"><span class="fase grande">${esc(m.fase)}</span>
     <p><strong>${esc(m.texto)}</strong></p>
     <h3>O que vai ter aqui</h3><ul>${m.itens.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
@@ -831,7 +822,7 @@ function abaMetas(alvo, obra, ps) {
     if (estado.abertas.has(c)) estado.abertas.delete(c); else estado.abertas.add(c);
     rerender();
   }));
-  alvo.querySelectorAll('tr.folha[data-item]').forEach((tr) => tr.addEventListener('click', () => gavetaItem(obra.id, tr.dataset.item)));
+  ligarItens(alvo, obra.id);
   ligarVerbasInternas(alvo, obra.id);
 }
 
@@ -839,7 +830,7 @@ function abaMetas(alvo, obra, ps) {
 function moSemDoc(obra) {
   const r = { n: 0, valor: 0 };
   for (const l of obra.lancamentos) {
-    if (l.statusDocumento !== 'sem-documento' && l.statusDocumento !== 'provisorio') continue;
+    if (!AGUARDANDO_NOTA.includes(l.statusDocumento)) continue;
     for (const a of l.aplicacoes) {
       const it = itemPorCodigo(obra, a.codigo);
       if (it && it.custoMO > 0 && it.custoMat === 0) { r.n += 1; r.valor += a.valor; }
@@ -892,7 +883,7 @@ function gavetaRapida(obraId) {
   const obra = store.obter(obraId);
   const prev = previaRapida(obra);
   const com = prev.filter((x) => x.sugestao);
-  const rot = (c) => { const i = itemPorCodigo(obra, c); return i ? `${i.codigo} — ${i.descricao}` : c; };
+  const rot = (c) => { const i = itemPorCodigo(obra, c); return i ? rotulo(i) : c; };
   const g = abrirGaveta(`
     <header><div><div class="mudo peq">${esc(obra.nome)}</div><h2>⚡ Apropriação rápida</h2>
       <div class="mudo peq">Cada nota vai inteira para o item que mais encaixa. Bom para fechar obras antigas. Dá para corrigir depois abrindo a nota.</div></div><button class="fechar" aria-label="Fechar">×</button></header>
@@ -972,7 +963,7 @@ function abaLancamentos(alvo, obra) {
 const origemLanc = (l) => (l.origem === 'app' ? `app · ${dataCurta(l.data)}${l.registradoPor ? ` · ${esc(l.registradoPor)}` : ''}` : `NOTAS linha ${l.linhaPlanilha ?? '—'}`);
 
 // ---------- gavetas ----------
-const ctxGaveta = { abrirGaveta: (h) => abrirGaveta(h), fecharGaveta: () => fecharGaveta(), gravar: (o) => gravar(o), render: () => render(), ir: (h) => ir(h) };
+const ctxGaveta = { abrirGaveta, fecharGaveta, gravar, render, ir };
 
 function abrirGaveta(html) {
   fecharGaveta();
@@ -991,6 +982,8 @@ function fecharGaveta() {
   document.getElementById('gaveta')?.remove();
   document.removeEventListener('keydown', escFecha);
 }
+
+const ligarItens = (raiz, obraId) => raiz.querySelectorAll('tr.folha[data-item]').forEach((tr) => tr.addEventListener('click', () => gavetaItem(obraId, tr.dataset.item)));
 
 function gavetaItem(obraId, codigo) {
   const obra = store.obter(obraId);
@@ -1050,7 +1043,7 @@ function gavetaItem(obraId, codigo) {
       <div class="peq mudo" style="margin-top:6px"><strong>Se for compra já feita (CA):</strong> entra sem travar${ca.avisar.length ? `, marcada como "${ROTULO_STATUS[ca.desvio].toLowerCase()}", e ${lista(ca.avisar)} ${ca.avisar.length > 1 ? 'são avisados' : 'é avisado'}.` : '.'}</div>`;
   });
   g.querySelectorAll('[data-corrigir]').forEach((b) => b.addEventListener('click', () => gavetaApropriar(obraId, b.dataset.corrigir)));
-  if (g.querySelector('#togInterna')) g.querySelector('#togInterna').onclick = () => { alternarInterna(obraId, codigo); gavetaItem(obraId, codigo); };
+  g.querySelector('#togInterna')?.addEventListener('click', () => { alternarInterna(obraId, codigo); gavetaItem(obraId, codigo); });
 }
 
 function gavetaAvisos(obraId) {
@@ -1094,7 +1087,6 @@ function gavetaApropriar(obraId, lancId) {
   if (!l) return;
   const ps = posicoes(obra);
   const fs = folhas(obra);
-  const rotulo = (f) => `${f.codigo} — ${f.descricao}`;
   const linhas = l.aplicacoes.length ? l.aplicacoes.map((a) => ({ codigo: a.codigo, valorTxt: numero(a.valor) })) : [{ codigo: '', valorTxt: numero(l.valor) }];
 
   const historico = sugerirPorHistorico(l.fornecedor, obra.lancamentos.filter((x) => x.id !== l.id))
@@ -1135,7 +1127,6 @@ function gavetaApropriar(obraId, lancId) {
     <div class="pe linha-acoes"><button class="btn" id="cancelaAp">Cancelar</button><button class="btn btn-pri" id="gravaAp">Gravar apropriação</button></div>`);
 
   const rateio = ligarRateio(g, obra, ps, () => l.valor, linhas, l.aplicacoes);
-  const ler = rateio.ler;
   g.querySelector('#cancelaAp').onclick = fecharGaveta;
   g.querySelector('#selDoc').onchange = (e) => { g.querySelector('#numNF').style.display = e.target.value === 'nf' ? '' : 'none'; };
   g.querySelector('#abreFin')?.addEventListener('click', () => gavetaFinanceiro(obraId, l.id, ctxGaveta));
@@ -1149,7 +1140,8 @@ function gavetaApropriar(obraId, lancId) {
     } catch (e) { g.querySelector('#exclErro').innerHTML = `<span class="neg">${esc(e.message)}</span>`; }
   });
   g.querySelector('#salvaDoc').onclick = () => {
-    const quem = lerQuem(g.querySelector('#quem'), g.querySelector('#msgDoc'), 'Preencha "Quem está apropriando" abaixo.');
+    const quem = g.querySelector('#quem').value.trim();
+    if (quem) store.definirUsuario(quem);
     let nova;
     try { nova = definirStatusDocumento(store.obter(obraId), l.id, g.querySelector('#selDoc').value, quem, g.querySelector('#numNF').value); } catch (e) { g.querySelector('#msgDoc').innerHTML = `<span class="neg">${esc(e.message)}</span>`; return; }
     if (!gravar(nova)) return;
@@ -1157,7 +1149,7 @@ function gavetaApropriar(obraId, lancId) {
     gavetaApropriar(obraId, l.id);
   };
   g.querySelector('#gravaAp').onclick = () => {
-    const apl = ler();
+    const apl = rateio.ler();
     const quem = g.querySelector('#quem').value.trim();
     const erros = apl.some((x) => !Number.isFinite(x.valor)) ? ['Algum valor está inválido.'] : problemasDoRateio(obra, l.valor, apl);
     if (!quem) erros.push('Informe quem está apropriando.');
@@ -1173,7 +1165,6 @@ function gavetaApropriar(obraId, lancId) {
 function ligarRateio(g, obra, ps, totalDe, linhas, jaAplicado = []) {
   const elLinhas = g.querySelector('#linhas');
   const codigoDeRotulo = (s) => String(s || '').split(' — ')[0].trim();
-  const rotulo = (f) => `${f.codigo} — ${f.descricao}`;
   const ler = () => linhas.map((x) => ({ codigo: x.codigo, valor: lerValorDigitado(x.valorTxt) }));
   const somaLida = () => ler().reduce((a, x) => a + (Number.isFinite(x.valor) ? x.valor : 0), 0);
   const atualizar = () => {
@@ -1236,7 +1227,7 @@ function gavetaNovaCompra(obraId) {
       <div class="mudo peq">Compra já feita (CA). Entra como realizado; pedido via Suprimentos (CV) chega nas próximas fases.</div></div><button class="fechar" aria-label="Fechar">×</button></header>
     <div class="corpo">
       <datalist id="dlForn">${nomes.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
-      <datalist id="dlItens">${fs.map((f) => `<option value="${esc(`${f.codigo} — ${f.descricao}`)}"></option>`).join('')}</datalist>
+      <datalist id="dlItens">${fs.map((f) => `<option value="${esc(rotulo(f))}"></option>`).join('')}</datalist>
       <div class="grade-campos">
         <div class="campo"><label for="nFor">Fornecedor</label><input type="text" id="nFor" list="dlForn" placeholder="Nome do fornecedor"></div>
         <div class="campo"><label for="nValor">Valor (R$)</label><input type="text" id="nValor" inputmode="decimal" placeholder="0,00"></div>

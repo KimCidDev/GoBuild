@@ -9,16 +9,16 @@ import { PAPEIS, vePrecoDeVenda } from '../domain/hoje.js';
 import { store } from '../store.js';
 import { esc, pct, dataBR, ligarBusca, fmtDoc } from '../ui/html.js';
 
-let busca = { clientes: '', fornecedores: '' };
-let editando = { clientes: null, fornecedores: null }; // id em edição, 'novo' ou null
+const busca = { clientes: '', fornecedores: '' };
+const editando = { clientes: null, fornecedores: null }; // id em edição, 'novo' ou null
 
 const migalha = (titulo) => `<div class="mudo peq"><a href="#/">Início</a> › ${esc(titulo)}</div>`;
 
 // Resumo gerencial de uma obra (sugestão da ata para o painel geral: meta, realizado,
 // comprometido, saldo e principais desvios).
 function resumoObra(o) {
-  const t = totaisDaObra(o);
   const ps = posicoes(o);
+  const t = totaisDaObra(o, ps);
   const fs = folhasDaMeta(o);
   const desvios = fs.filter((f) => ['acima-meta', 'estouro'].includes(ps.get(f.codigo).status)).length;
   const prejuizo = fs.filter((f) => ps.get(f.codigo).status === 'estouro').length;
@@ -191,7 +191,7 @@ export function viewFornecedores(ctx) {
         <td><button class="btn-txt peq" data-editar="${esc(f.cadastro ? f.cadastro.id : `chave:${f.chave}`)}">${f.cadastro ? 'editar' : 'cadastrar'}</button></td></tr>`).join('')}</tbody>
     </table></div>`;
   const redesenhar = () => viewFornecedores(ctx);
-  ligarFormulario('fornecedores', emEdicao?.id ? emEdicao : emEdicao, redesenhar);
+  ligarFormulario('fornecedores', emEdicao, redesenhar);
   document.getElementById('novoCad').onclick = () => { editando.fornecedores = 'novo'; redesenhar(); };
   app.querySelectorAll('[data-editar]').forEach((bt) => bt.addEventListener('click', () => { editando.fornecedores = bt.dataset.editar; redesenhar(); window.scrollTo(0, 0); }));
   ligarBusca('buscaFor', (v) => { busca.fornecedores = v; redesenhar(); });

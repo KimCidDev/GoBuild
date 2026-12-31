@@ -7,12 +7,13 @@
 // cliente: tem coisa que não é contratação nossa e precisa caber no cronograma) e, se for de uma
 // disciplina do orçamento, o código dela — é daí que sai a data de entrada no escopo.
 
-const novoId = () => `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+import { agora, novoId } from './comum.js';
+
 export const RESPONSAVEL = { go: 'Go!', cliente: 'Cliente' };
 
 // Primeira versão: uma tarefa por disciplina do orçamento, com as barras que vieram da aba
 // CRONOGRAMA da planilha (se houver). Não grava nada até alguém mexer.
-export function planejamentoInicial(obra) {
+function planejamentoInicial(obra) {
   const crono = obra.cronograma || [];
   const prazo = Math.max(30, ...crono.map((c) => c.diaFim || 0));
   const disciplinas = obra.itens.filter((i) => i.nivel === 1);
@@ -31,7 +32,7 @@ export function planejamentoDe(obra) {
 const comPlan = (obra, fn, quem) => {
   const p = planejamentoDe(obra);
   const novo = fn({ ...p, tarefas: p.tarefas.map((t) => ({ ...t, dias: [...t.dias] })) });
-  return { ...obra, planejamento: { ...novo, origem: novo.origem === 'vazio' || novo.origem === 'planilha' ? 'editado' : novo.origem, atualizadoPor: String(quem || '').trim() || null, atualizadoEm: new Date().toISOString() } };
+  return { ...obra, planejamento: { ...novo, origem: novo.origem === 'vazio' || novo.origem === 'planilha' ? 'editado' : novo.origem, atualizadoPor: String(quem || '').trim() || null, atualizadoEm: agora() } };
 };
 const achar = (p, id) => { const t = p.tarefas.find((x) => x.id === id); if (!t) throw new Error('Tarefa não encontrada.'); return t; };
 
@@ -56,7 +57,7 @@ export function adicionarTarefa(obra, { nome, responsavel = 'go', disciplina = n
   const n = String(nome || '').trim();
   if (!n) throw new Error('Dê um nome para a tarefa.');
   if (!RESPONSAVEL[responsavel]) throw new Error('Responsável inválido.');
-  return comPlan(obra, (p) => ({ ...p, tarefas: [...p.tarefas, { id: novoId(), nome: n, disciplina, responsavel, dias: [] }] }), quem);
+  return comPlan(obra, (p) => ({ ...p, tarefas: [...p.tarefas, { id: novoId('t'), nome: n, disciplina, responsavel, dias: [] }] }), quem);
 }
 
 export function editarTarefa(obra, tarefaId, campos, quem) {
@@ -83,13 +84,6 @@ export function moverTarefa(obra, tarefaId, paraIndice, quem) {
 // Ordem automática: pela primeira data marcada (tarefas sem dia vão para o fim).
 export function ordenarPorInicio(obra, quem) {
   return comPlan(obra, (p) => ({ ...p, tarefas: [...p.tarefas].sort((a, b) => (a.dias[0] ?? 1e9) - (b.dias[0] ?? 1e9)) }), quem);
-}
-
-// Primeiro dia da tarefa ligada à disciplina do item (para a data de entrada do escopo).
-export function diaDeEntrada(obra, codigoItem) {
-  const disc = String(codigoItem).split('.')[0];
-  const ts = planejamentoDe(obra).tarefas.filter((t) => t.disciplina === disc && t.dias.length);
-  return ts.length ? Math.min(...ts.map((t) => t.dias[0])) : null;
 }
 
 export const semanaDoDia = (d) => Math.ceil(d / 7);
