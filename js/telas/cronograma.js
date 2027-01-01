@@ -6,6 +6,7 @@ import {
   ordenarPorInicio, tarefasDaSemana, semanaDoDia, RESPONSAVEL,
 } from '../domain/planejamento.js';
 import { definirCadastro, somarDias } from '../domain/obra.js';
+import { diaLocal } from '../domain/comum.js';
 import { store } from '../store.js';
 import { esc, seg, ligarSeg } from '../ui/html.js';
 
@@ -22,8 +23,7 @@ export function modCronogramaBN(alvo, obra, base, ctx) {
   const inicio = obra.cadastro?.dataInicio || null;
   const prazo = plan.prazoDias;
   const nSemanas = Math.ceil(prazo / 7);
-  const hojeIso = new Date().toISOString().slice(0, 10);
-  const diaHoje = inicio ? Math.round((Date.parse(hojeIso) - Date.parse(inicio)) / 86400000) + 1 : null;
+  const diaHoje = inicio ? Math.round((Date.parse(diaLocal()) - Date.parse(inicio)) / 86400000) + 1 : null;
 
   // Colunas: dias (ou semanas) visíveis.
   let colunas;

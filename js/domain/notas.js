@@ -9,7 +9,7 @@ import { normalizarDocumento, pagamentoDe, boletosDe } from './financeiro.js';
 import { acharFornecedor } from './cadastros.js';
 import { semAcento } from './texto.js';
 import { lerXML, filho, filhos, val, buscar } from './xml.js';
-import { agora, exigirQuem } from './comum.js';
+import { agora, diaLocal, exigirQuem } from './comum.js';
 
 const centavos = (s) => { const n = Number(String(s ?? '').trim()); return Number.isFinite(n) && String(s ?? '').trim() ? Math.round(n * 100) : 0; };
 const dia = (s) => { const m = String(s ?? '').match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : ''; };
@@ -116,7 +116,7 @@ export function lerNota(xml) {
 // Quem envia é o captador, no computador do certificado, e só depois do OK do contador.
 export const RESPOSTAS = { 210200: 'Confirmar a compra', 210220: 'Não conheço esta compra', 210240: 'A compra não aconteceu' };
 const PRAZO_RESPOSTA = 90;
-export function diasParaResponder(nota, hoje = agora().slice(0, 10)) {
+export function diasParaResponder(nota, hoje = diaLocal()) {
   if (nota.modelo !== 'nfe' || !nota.emissao) return null;
   return PRAZO_RESPOSTA - Math.round((Date.parse(hoje) - Date.parse(nota.emissao)) / 864e5);
 }
@@ -174,7 +174,7 @@ export function receberNotas(caixa, documentos) {
   // comprovante de que a SEFAZ registrou a resposta final (gravado pelo captador)
   for (const e of documentos.filter((x) => x.tipo === 'evento' && x.resposta)) {
     const n = m.get(e.chave);
-    if (n) m.set(e.chave, { ...n, resposta: { ...(n.resposta?.tipo === e.resposta ? n.resposta : {}), tipo: e.resposta, registradaEm: e.data || agora().slice(0, 10) } });
+    if (n) m.set(e.chave, { ...n, resposta: { ...(n.resposta?.tipo === e.resposta ? n.resposta : {}), tipo: e.resposta, registradaEm: e.data || diaLocal() } });
   }
   return { caixa: [...m.values()], resumo: r };
 }

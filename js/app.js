@@ -1,4 +1,6 @@
 import { lerPasta, pastaDeJSON } from './import/xlsx-adapter.js';
+import { carregarLeitorExcel } from './import/leitor-excel.js';
+import { diaLocal } from './domain/comum.js';
 import { importarPlanilhaPadrao, MOTIVOS } from './import/planilha-padrao.js';
 import {
   criarObra, posicoes, totaisDaObra, pendentes, extrato, apropriar, excluirCompra, problemasDoRateio,
@@ -32,7 +34,7 @@ import { semAcento, norm } from './domain/texto.js';
 import { ligarOrdenacao } from './ui/ordenar.js';
 import { esc, cls, lista, pct, dataBR, dataCurta, ROTULO_STATUS, pill, natPill, seg, ligarSeg, ligarBusca, barra, baixarCSV, LEGENDA_FAIXAS } from './ui/html.js';
 
-const VERSAO = 'v0.8.5 · fase 1';
+const VERSAO = 'v0.8.6 · fase 1';
 const app = document.getElementById('app');
 document.getElementById('versao').textContent = VERSAO;
 
@@ -97,6 +99,7 @@ function desenhar() {
   if (partes[0] === 'obra' && partes[1]) return viewObra(decodeURIComponent(partes[1]), partes[2] || 'visao');
   const ctx = { app, ir, importarArquivo, gaveta: ctxGaveta, atualizando: store.obter(estado.atualizar)?.nome, cancelarAtualizar: () => { estado.atualizar = null; render(); } };
   const telas = { obras: viewObras, orcamentos: viewOrcamentos, clientes: viewClientes, fornecedores: viewFornecedores, notas: viewNotas, copia: viewCopia, captador: viewCaptador };
+  if (partes[0] === 'orcamentos') carregarLeitorExcel().catch(() => {}); // adianta o leitor; se falhar, o aviso aparece ao importar
   return (telas[partes[0]] || viewCapa)(ctx);
 }
 
@@ -106,7 +109,8 @@ async function importarArquivo(file) {
   const msg = document.getElementById('msg');
   msg.innerHTML = `<p class="mudo">Lendo ${esc(file.name)}…</p>`;
   try {
-    receberPasta(lerPasta(await file.arrayBuffer(), file.name));
+    const [dados] = await Promise.all([file.arrayBuffer(), carregarLeitorExcel()]);
+    if (msg.isConnected) receberPasta(lerPasta(dados, file.name)); // se a pessoa saiu da tela enquanto carregava, não puxa de volta
   } catch (e) {
     msg.innerHTML = `<div class="erros">${esc(e.message || e)}</div>`;
   }
@@ -1219,7 +1223,7 @@ function gavetaNovaCompra(obraId) {
   const fs = folhas(obra);
   const nomes = fornecedoresGerais(store.listar(), store.fornecedores()).map((f) => f.nome);
   const linhas = [{ codigo: '', valorTxt: '' }];
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = diaLocal();
   const g = abrirGaveta(`
     <header><div><div class="mudo peq">${esc(obra.nome)}</div><h2>Nova compra</h2>
       <div class="mudo peq">Compra já feita (CA). Entra como realizado; pedido via Suprimentos (CV) chega nas próximas fases.</div></div><button class="fechar" aria-label="Fechar">×</button></header>

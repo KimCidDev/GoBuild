@@ -12,9 +12,6 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#1e1f41">
   <link rel="stylesheet" href="css/app.css">
-  <!-- SheetJS 0.20.3 (fonte oficial): lê o Excel no próprio navegador; o arquivo não é enviado para lugar nenhum.
-       A 0.18.5 (última no npm/jsDelivr) tem falhas conhecidas ao ler arquivos maliciosos (CVE-2023-30533, CVE-2024-22363). -->
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer referrerpolicy="no-referrer"></script>
 </head>
 <body>
   <header class="topo">
@@ -26,6 +23,6 @@
   </header>
   <main id="app"></main>
   <div class="rodape">Fase 1 · os dados ficam só neste navegador · <span id="versao"></span></div>
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=0.8.6"></script>
 </body>
 </html>
