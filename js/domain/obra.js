@@ -12,7 +12,7 @@
 import { REGRAS } from './regras.js';
 import { brl } from './dinheiro.js';
 import { semAcento } from './texto.js';
-import { agora, ehData, ehEmail, exigirQuem, novoId } from './comum.js';
+import { agora, diaLocal, ehData, ehEmail, exigirQuem, novoId } from './comum.js';
 
 export const TIPO = { COMPROMETIDO: 'comprometido', REALIZADO: 'realizado' };
 
@@ -463,7 +463,7 @@ export function registrarCompra(obra, { data, fornecedor, documento = '', status
   const em = agora();
   const l = {
     id: novoId('app', 5),
-    tipo: TIPO.REALIZADO, origem: 'app', data: data || em.slice(0, 10),
+    tipo: TIPO.REALIZADO, origem: 'app', data: data || diaLocal(),
     fornecedor: String(fornecedor).trim(), documento: String(documento).trim(), statusDocumento: st,
     formaPagamento, valor, codigoOriginal: null, faturamentoDireto: false, observacao: String(observacao).trim(),
     aplicacoes: aplicacoes.map((a) => ({ codigo: a.codigo, valor: a.valor })),

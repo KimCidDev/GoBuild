@@ -11,7 +11,7 @@
 //    que NÃO autoriza pagamento.
 
 import { STATUS_DOC } from './obra.js';
-import { agora, ehData, exigirQuem, novoId } from './comum.js';
+import { agora, diaLocal, ehData, exigirQuem, novoId } from './comum.js';
 
 const limpo = (v) => String(v ?? '').trim();
 
@@ -74,7 +74,7 @@ const difDias = (a, b) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(
 
 // Fator de vencimento: dias desde 07/10/1997. Chegou a 9999 em 21/02/2025 e recomeçou em 1000
 // no dia 22/02/2025. Escolhe o ciclo mais próximo da data de referência.
-export function vencimentoDoFator(fator, referencia = agora().slice(0, 10)) {
+export function vencimentoDoFator(fator, referencia = diaLocal()) {
   if (!fator) return null; // 0000 = boleto sem vencimento
   const ciclo1 = somarDiasUTC('1997-10-07', fator);
   const ciclo2 = fator >= 1000 ? somarDiasUTC('2025-02-22', fator - 1000) : null;
@@ -258,7 +258,7 @@ export function marcarFinanceiroOK(obra, id, quem) {
 export function darBaixa(obra, id, { dataPagamento }, quem) {
   const q = exigirQuem(quem);
   if (!ehData(dataPagamento)) throw new Error('Informe a data efetiva do pagamento.');
-  if (dataPagamento > agora().slice(0, 10)) throw new Error('A baixa registra um pagamento já feito: a data não pode ser futura.');
+  if (dataPagamento > diaLocal()) throw new Error('A baixa registra um pagamento já feito: a data não pode ser futura.');
   return mudarLancamento(obra, id, (l) => {
     if (pagamentoDe(l).estado !== 'financeiro-ok') throw new Error('Só dá baixa em lançamento com Financeiro OK.');
     return { ...l, pagamento: { ...pagamentoDe(l), estado: 'pago', dataPagamento, baixaPor: q, baixaEm: agora() } };
