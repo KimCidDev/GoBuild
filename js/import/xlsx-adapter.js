@@ -1,9 +1,9 @@
-// Lê o .xlsx no navegador com SheetJS 0.20.3 (carregado da CDN oficial em index.html como window.XLSX).
+// Lê o .xlsx no navegador com o SheetJS (window.XLSX, buscado por leitor-excel.js).
 // O arquivo nunca sai do computador de quem está usando.
 
 export function lerPasta(arrayBuffer, nomeArquivo) {
   const XLSX = globalThis.XLSX;
-  if (!XLSX) throw new Error('O leitor de Excel não carregou. Confira a internet e recarregue a página.');
+  if (!XLSX) throw new Error('O leitor de Excel não carregou. Confira a internet e tente de novo.');
   let wb;
   try {
     // cellStyles + sheetStubs: o cronograma marca as faixas de dias pintando células vazias.
